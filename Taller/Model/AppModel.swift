@@ -790,7 +790,11 @@ final class AppModel {
     }
 
     private func setSplit(_ on: Bool) {
-        if on, let candidate = SessionLayout.secondary(order: numberedOrder, selected: selectedID, waiting: waitingIDs) {
+        // Si las demás sesiones están en proyectos plegados, se busca en el orden completo y se
+        // despliega su proyecto: el botón se habilita con dos sesiones, estén donde estén.
+        if on, let candidate = SessionLayout.secondary(order: numberedOrder, selected: selectedID, waiting: waitingIDs)
+            ?? SessionLayout.secondary(order: ProjectLayout.order(projectSections), selected: selectedID, waiting: waitingIDs) {
+            revealProject(of: candidate)
             secondaryID = candidate
             isSplit = true
             launchVisible()

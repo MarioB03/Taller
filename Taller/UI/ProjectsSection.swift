@@ -200,6 +200,7 @@ struct ProjectsSection: View {
                     openSessions: tree.openCount(row.folder),
                     onClick: { click(row) },
                     onOpen: { open(row.folder) },
+                    onOpenTerminal: { open(row.folder, kind: .terminal) },
                     onGoToSession: { goToSession(row.folder) },
                     onReveal: { reveal(row.folder) }
                 )
@@ -218,8 +219,8 @@ struct ProjectsSection: View {
     }
 
     /// Sesión nueva en la carpeta, igual que ↵ en ⌘N: se apunta en recientes y recibe el teclado.
-    private func open(_ folder: ProjectFolder) {
-        actions.openProject(URL(fileURLWithPath: folder.path, isDirectory: true))
+    private func open(_ folder: ProjectFolder, kind: SessionKind = .claude) {
+        actions.openProject(URL(fileURLWithPath: folder.path, isDirectory: true), kind: kind)
     }
 
     private func goToSession(_ folder: ProjectFolder) {
@@ -239,6 +240,7 @@ private struct ProjectTreeRow: View {
     let openSessions: Int
     let onClick: () -> Void
     let onOpen: () -> Void
+    let onOpenTerminal: () -> Void
     let onGoToSession: () -> Void
     let onReveal: () -> Void
 
@@ -273,7 +275,8 @@ private struct ProjectTreeRow: View {
         .onHover { hovering = $0 }
         .modifier(RowClicks(doubleClickOpens: SidebarProjects.doubleClickOpensSession(row), onClick: onClick, onOpen: onOpen))
         .contextMenu {
-            Button("Nueva sesión aquí", action: onOpen)
+            Button("Abrir con Claude Code", action: onOpen)
+            Button("Abrir como terminal", action: onOpenTerminal)
             if openSessions > 0 {
                 Button("Ir a la sesión abierta", action: onGoToSession)
             }
@@ -285,7 +288,8 @@ private struct ProjectTreeRow: View {
         .accessibilityLabel(accessibilityText)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { activate() }
-        .accessibilityAction(named: "Nueva sesión aquí") { onOpen() }
+        .accessibilityAction(named: "Abrir con Claude Code") { onOpen() }
+        .accessibilityAction(named: "Abrir como terminal") { onOpenTerminal() }
     }
 
     /// Clics de la fila. En un repo el doble clic abre la sesión (y el sencillo espera a saber
