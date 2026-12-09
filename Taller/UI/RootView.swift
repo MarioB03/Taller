@@ -284,7 +284,8 @@ private struct SessionSheets: ViewModifier {
                     session: session,
                     openConversationIDs: model.openConversationIDs
                 ) { conversationID in
-                    model.openConversation(folder: session.record.path, conversationID: conversationID)
+                    model.openConversation(folder: session.record.path, conversationID: conversationID,
+                                           parent: session.id)
                     window.focusedPane = .primary
                 }
             }

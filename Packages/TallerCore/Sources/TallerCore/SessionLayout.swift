@@ -45,6 +45,21 @@ public enum SessionLayout {
         }
     }
 
+    /// Anchos de los dos paneles en pantalla dividida, descontando el separador de 1 pt (suman
+    /// `total - 1`). La izquierda mide `fraction` del espacio útil, redondeada a puntos enteros y
+    /// acotada para que ninguno baje de `minimum`; si no caben los dos con el mínimo, mitad y mitad.
+    public static func splitWidths(total: CGFloat, fraction: Double, minimum: CGFloat) -> (left: CGFloat, right: CGFloat) {
+        let available = max(0, total - 1)
+        let left: CGFloat
+        if available < 2 * minimum {
+            left = (available / 2).rounded(.down)
+        } else {
+            let wanted = (available * CGFloat(fraction.isFinite ? fraction : 0.5)).rounded()
+            left = min(max(wanted, minimum), available - minimum)
+        }
+        return (left, available - left)
+    }
+
     /// Secundaria tras cambiar la seleccionada a `newSelected`. Una sesión nunca está en
     /// los dos paneles: si la nueva seleccionada era la secundaria, ocupa su sitio la que
     /// estaba seleccionada antes; si no hay, se aplica `secondary(order:selected:waiting:)`.

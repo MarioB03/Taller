@@ -9,7 +9,7 @@ extension AppModel {
         guard let s = session(id) else { return "La sesión ya no existe." }
         switch await GitWorktree.create(repoPath: s.record.path, branch: branch) {
         case .success(let path):
-            let newID = openFolder(URL(fileURLWithPath: path, isDirectory: true), remember: false)
+            let newID = openFolder(URL(fileURLWithPath: path, isDirectory: true), remember: false, parent: id)
             // Los mismos argumentos de Claude Code que el repo de origen.
             if let args = claudeArguments(for: id) {
                 setClaudeArguments(args, for: newID)

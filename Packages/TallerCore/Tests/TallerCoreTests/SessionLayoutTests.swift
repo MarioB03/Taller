@@ -22,6 +22,39 @@ import Testing
         #expect(SessionLayout.nextWaiting(after: nil, order: [], waiting: [a]) == nil)
     }
 
+    // MARK: splitWidths
+
+    @Test func anchosDivididosPorDefectoMitadYMitad() {
+        let w = SessionLayout.splitWidths(total: 1001, fraction: 0.5, minimum: 320)
+        #expect(w.left == 500)
+        #expect(w.right == 500)
+    }
+
+    @Test func anchosDivididosAcotanLaFraccionAlMinimo() {
+        let derecha = SessionLayout.splitWidths(total: 1001, fraction: 0.8, minimum: 320)
+        #expect(derecha.left == 680)
+        #expect(derecha.right == 320)
+        let izquierda = SessionLayout.splitWidths(total: 1001, fraction: 0.1, minimum: 320)
+        #expect(izquierda.left == 320)
+        #expect(izquierda.right == 680)
+    }
+
+    @Test func anchosDivididosConPocoSitioSonMitadYMitad() {
+        let w = SessionLayout.splitWidths(total: 601, fraction: 0.8, minimum: 320)
+        #expect(w.left == 300)
+        #expect(w.right == 300)
+    }
+
+    @Test func anchosDivididosSumanElTotalMenosElSeparador() {
+        for total in [0.0, 1, 2, 600, 641, 642, 999.5, 1001, 1920] as [CGFloat] {
+            for fraction in [0.0, 0.3, 0.5, 0.77, 1] {
+                let w = SessionLayout.splitWidths(total: total, fraction: fraction, minimum: 320)
+                #expect(w.left + w.right == max(0, total - 1))
+                #expect(w.left >= 0 && w.right >= 0)
+            }
+        }
+    }
+
     // MARK: splitDrop
 
     func drop(_ dragged: UUID, _ side: PaneSide, selected: UUID?, secondary: UUID? = nil,

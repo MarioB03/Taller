@@ -43,8 +43,10 @@ extension AppModel {
             // Un tiempo excedido conserva lo último; solo "no es repo" lo borra.
             let info = result.applied(to: s.git)
             if s.git != info { s.git = info }
-            if let key = info?.commonDir, s.repoKey != key {
+            if let info, let key = info.commonDir,
+               s.repoKey != key || s.isLinkedWorktree != info.isLinkedWorktree {
                 s.repoKey = key
+                s.isLinkedWorktree = info.isLinkedWorktree
                 self.sidebarOrderChanged()
             }
             if s.xcodeProject != project { s.xcodeProject = project }
@@ -52,16 +54,19 @@ extension AppModel {
         }
     }
 
-    /// Pide a git la clave del repo de la sesión (solo `rev-parse`, sin el resto de `refreshGit`)
-    /// para anidarla en la barra desde el arranque. Hasta que llega, la sesión va suelta.
+    /// Pide a git la clave del repo de la sesión y si es un worktree enlazado (solo `rev-parse`,
+    /// sin el resto de `refreshGit`) para anidarla en la barra desde el arranque. Hasta que llega,
+    /// un worktree sin padre va suelto.
     func refreshRepoKey(_ id: UUID) {
         guard let s = session(id) else { return }
         let url = URL(fileURLWithPath: s.record.path)
         Task { [weak s] in
             // Sin clave (no es repo o git falla) no borra la que ya trajera `refreshGit`.
-            guard let key = await GitInspector.repoKey(at: url),
-                  let s, s.repoKey != key else { return }
-            s.repoKey = key
+            guard let identity = await GitInspector.repoIdentity(at: url.path), let s,
+                  s.repoKey != identity.key || s.isLinkedWorktree != identity.isLinkedWorktree
+            else { return }
+            s.repoKey = identity.key
+            s.isLinkedWorktree = identity.isLinkedWorktree
             self.sidebarOrderChanged()
         }
     }

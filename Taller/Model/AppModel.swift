@@ -32,9 +32,11 @@ final class AppModel {
 
     // MARK: Barra lateral
 
-    static let collapsedGroupsKey = "collapsedSidebarGroups"
+    /// Los plegados de antes ("collapsedSidebarGroups") eran claves de repo: se ignoran.
+    static let collapsedGroupsKey = "collapsedSidebarHeads"
 
-    /// Repos (`repoKey`) cuyo grupo está plegado en la barra. Se guarda en `UserDefaults`.
+    /// Grupos plegados en la barra, por el id de su cabeza (`SidebarRow.groupKey`). Se guarda en
+    /// `UserDefaults`.
     var collapsedGroups: Set<String> =
         Set(UserDefaults.standard.stringArray(forKey: AppModel.collapsedGroupsKey) ?? []) {
         didSet {
@@ -47,18 +49,20 @@ final class AppModel {
     /// interfaz que los lee se vuelva a pintar.
     private var registryRevision = 0
 
-    /// Orden de la barra (spec, "Orden visible"): fijadas y luego el resto, anidadas por repo.
+    /// Orden de la barra (spec, "Orden visible"): fijadas y luego el resto; las creadas desde otra
+    /// sesión, bajo su padre, y los worktrees sin padre, bajo la carpeta principal de su repo.
     /// Incluye ocultas y en espera, en su sitio.
     var sidebarRows: [SidebarRow] {
         _ = registryRevision
         let byID = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
         let entries = registry.records.map {
-            SidebarEntry(id: $0.id, pinned: $0.pinned, repoKey: byID[$0.id]?.repoKey)
+            SidebarEntry(id: $0.id, pinned: $0.pinned, repoKey: byID[$0.id]?.repoKey,
+                         parentID: $0.parentID, isLinkedWorktree: byID[$0.id]?.isLinkedWorktree ?? false)
         }
         return SidebarLayout.rows(entries, collapsed: collapsedGroups)
     }
 
-    /// Pliega o despliega el grupo del repo. Al plegar, si la seleccionada queda oculta pasa a la
+    /// Pliega o despliega el grupo de la cabeza `key` (su uuidString). Al plegar, si la seleccionada queda oculta pasa a la
     /// cabeza del grupo, y si la secundaria queda oculta se recalcula.
     func toggleGroup(_ key: String) {
         if collapsedGroups.contains(key) {
@@ -227,10 +231,12 @@ final class AppModel {
     // MARK: Acciones
 
     /// Abre una sesión nueva en la carpeta, aunque ya haya otra en ella, y la apunta en recientes.
-    /// `remember == false` (worktrees) no la apunta en recientes. Devuelve el id de la sesión.
+    /// `remember == false` (worktrees) no la apunta en recientes. `parent` es la sesión desde la
+    /// que se crea (la barra la anida bajo ella); desde la paleta, Finder o recientes no hay.
+    /// Devuelve el id de la sesión.
     @discardableResult
-    func openFolder(_ url: URL, remember: Bool = true) -> UUID {
-        let record = registry.addNew(path: url.path)
+    func openFolder(_ url: URL, remember: Bool = true, parent: UUID? = nil) -> UUID {
+        let record = addRecord(path: url.path, parent: parent)
         sessions.append(SessionModel(record: record, launchMode: .fresh))
         refreshNames()
         refreshRepoKey(record.id)
@@ -248,8 +254,9 @@ final class AppModel {
 
     /// Abre una sesión nueva en `folder` que retoma la conversación (`claude --resume <id>`). Si
     /// ya está abierta en otra sesión, va a esa. No se apunta en recientes: la carpeta ya lo está.
+    /// `parent` es la sesión desde la que se retoma (la barra la anida bajo ella).
     @discardableResult
-    func openConversation(folder: String, conversationID: String) -> UUID? {
+    func openConversation(folder: String, conversationID: String, parent: UUID? = nil) -> UUID? {
         guard ConversationHistory.isSafeID(conversationID) else { return nil }
         if let existing = session(forConversation: conversationID) {
             select(existing)
@@ -257,7 +264,7 @@ final class AppModel {
         }
         // Los mismos argumentos de Claude Code que otra sesión de la carpeta, si la hay.
         let arguments = registry.records(atPath: folder).first?.claudeArguments
-        var record = registry.addNew(path: folder)
+        var record = addRecord(path: folder, parent: parent)
         registry.update(id: record.id) {
             $0.claudeSessionID = conversationID
             // `.restore` solo lanza Claude Code si estaba abierto; así retoma con `--resume <id>`.
@@ -275,6 +282,16 @@ final class AppModel {
         save()
         select(record.id)
         return record.id
+    }
+
+    /// Añade al registro una sesión nueva en `path` con su padre, si lo tiene y sigue abierto.
+    private func addRecord(path: String, parent: UUID?) -> SessionRecord {
+        var record = registry.addNew(path: path)
+        if let parent, session(parent) != nil {
+            registry.update(id: record.id) { $0.parentID = parent }
+            record.parentID = parent
+        }
+        return record
     }
 
     /// Últimas carpetas abiertas (más reciente primero), aunque se cerrara su sesión.
@@ -335,6 +352,20 @@ final class AppModel {
         setSplit(!isSplit)
     }
 
+    /// Quita un panel de la pantalla dividida (× de su cabecera); la sesión sigue abierta. Si se
+    /// quita el principal, la secundaria pasa a ser la seleccionada.
+    func closePane(_ pane: WindowState.Pane) {
+        guard isSplit else { return }
+        if pane == .primary, let secondaryID, session(secondaryID) != nil {
+            selectedID = secondaryID
+            refreshGit(secondaryID)
+        }
+        isSplit = false
+        secondaryID = nil
+        registry.isSplit = false
+        save()
+    }
+
     /// Pantalla dividida que propone soltar `dragged` en la mitad `side` de la zona de
     /// terminales (`nil` si no hay con qué dividir). Ver `SessionLayout.splitDrop`.
     func splitDrop(_ dragged: UUID, side: PaneSide) -> (primary: UUID, secondary: UUID)? {
@@ -387,6 +418,8 @@ final class AppModel {
         s.auxTerminal?.terminate()
         sessions.removeAll { $0.id == id }
         registry.remove(id: id)
+        // Sus hijas se quedan sueltas: el plegado que llevaba su id ya no sirve.
+        collapsedGroups.remove(id.uuidString)
         refreshNames()
 
         selectedID = SessionLayout.selectionAfterRemoving(id, from: previousOrder, selected: selectedID)

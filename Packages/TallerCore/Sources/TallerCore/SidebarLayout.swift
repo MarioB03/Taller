@@ -1,16 +1,24 @@
 import Foundation
 
-/// Lo que la barra necesita saber de una sesión para ordenarla: si está fijada y de qué repo es.
+/// Lo que la barra necesita saber de una sesión para ordenarla: si está fijada, de qué repo es y
+/// de quién cuelga.
 public struct SidebarEntry: Equatable, Sendable {
     public let id: UUID
     public let pinned: Bool
-    /// `GitInfo.commonDir`; `nil` sin git o mientras no ha llegado la inspección (nunca se anida).
+    /// `GitInfo.commonDir`; `nil` sin git o mientras no ha llegado la inspección. Solo sirve para
+    /// colocar un worktree sin padre bajo la carpeta principal de su repo.
     public let repoKey: String?
+    /// `SessionRecord.parentID`: la sesión desde la que se creó. Se ignora si no está en el bloque.
+    public let parentID: UUID?
+    /// La carpeta es un worktree enlazado (`GitInfo.isLinkedWorktree`).
+    public let isLinkedWorktree: Bool
 
-    public init(id: UUID, pinned: Bool, repoKey: String?) {
+    public init(id: UUID, pinned: Bool, repoKey: String?, parentID: UUID? = nil, isLinkedWorktree: Bool = false) {
         self.id = id
         self.pinned = pinned
         self.repoKey = repoKey
+        self.parentID = parentID
+        self.isLinkedWorktree = isLinkedWorktree
     }
 }
 
@@ -20,7 +28,7 @@ public struct SidebarRow: Equatable, Sendable {
     public let id: UUID
     public let block: SidebarBlock
     public let isChild: Bool      // sangría de nivel 1
-    public let groupKey: String?  // repoKey solo si su grupo tiene ≥ 2 sesiones en el bloque
+    public let groupKey: String?  // uuidString de la cabeza, solo si su grupo tiene ≥ 2 sesiones
     public let childCount: Int    // en la cabeza de grupo, nº de hijas; 0 en las demás
     public let isHidden: Bool     // hija de un grupo plegado
 }
@@ -38,9 +46,10 @@ public struct InsertionMarker: Equatable, Sendable {
 }
 
 public enum SidebarLayout {
-    /// Orden de la barra (spec, "Orden visible"): fijadas y luego el resto; dentro de cada bloque,
-    /// cada sesión cuyo repo ya apareció va detrás de la primera de su repo y de sus hermanas
-    /// anteriores. Incluye ocultas y sesiones en espera, en su sitio.
+    /// Orden de la barra (spec, "Orden visible" y "Anidar solo lo que tiene padre"): fijadas y
+    /// luego el resto; dentro de cada bloque, cada grupo va donde aparece su cabeza y sus hijas
+    /// detrás, en su orden de entrada. `collapsed` lleva el uuidString de las cabezas plegadas.
+    /// Incluye ocultas y sesiones en espera, en su sitio.
     public static func rows(_ entries: [SidebarEntry], collapsed: Set<String>) -> [SidebarRow] {
         blockRows(entries.filter(\.pinned), block: .pinned, collapsed: collapsed)
             + blockRows(entries.filter { !$0.pinned }, block: .others, collapsed: collapsed)
@@ -139,7 +148,7 @@ public enum SidebarLayout {
     }
 
     /// `nil` si no se permite (spec, "Arrastrar"): misma fila, desconocida, otro bloque, una hija
-    /// fuera de su grupo o una cabeza sobre su propio grupo.
+    /// fuera de su grupo, una hija sobre su cabeza o una cabeza sobre su propio grupo.
     private static func dropPlan(moving: UUID, onto target: UUID, rows: [SidebarRow]) -> DropPlan? {
         guard moving != target,
               let from = rows.firstIndex(where: { $0.id == moving }),
@@ -153,25 +162,23 @@ public enum SidebarLayout {
         let movesChild = rows[from].isChild
         // Una hija solo se reordena dentro de su grupo; una cabeza o suelta, solo fuera del suyo.
         guard movesChild == (movingGroup == targetGroup) else { return nil }
+        // Con padres explícitos una hija no puede pasar a cabeza: soltarla sobre la suya no hace nada.
+        if movesChild, !rows[to].isChild { return nil }
         return DropPlan(grouped: grouped, from: from, to: to, movingGroup: movingGroup,
                         targetGroup: targetGroup, movesChild: movesChild)
     }
 
     private static func blockRows(_ entries: [SidebarEntry], block: SidebarBlock,
                                   collapsed: Set<String>) -> [SidebarRow] {
-        // Cada grupo se coloca donde aparece la primera de su repo; sin repo, cada una va sola.
-        var groups: [[SidebarEntry]] = []
-        var groupIndex: [String: Int] = [:]
+        let heads = effectiveHeads(entries)
+        // Cada grupo se coloca donde aparece su cabeza; las hijas, detrás en su orden de entrada.
+        var children: [UUID: [SidebarEntry]] = [:]
         for entry in entries {
-            if let key = entry.repoKey, let index = groupIndex[key] {
-                groups[index].append(entry)
-            } else {
-                if let key = entry.repoKey { groupIndex[key] = groups.count }
-                groups.append([entry])
-            }
+            if let head = heads[entry.id] { children[head, default: []].append(entry) }
         }
+        let groups = entries.filter { heads[$0.id] == nil }.map { [$0] + (children[$0.id] ?? []) }
         return groups.flatMap { group -> [SidebarRow] in
-            let key = group.count > 1 ? group[0].repoKey : nil
+            let key = group.count > 1 ? group[0].id.uuidString : nil
             let folded = key.map(collapsed.contains) ?? false
             return group.enumerated().map { offset, entry in
                 SidebarRow(id: entry.id, block: block, isChild: offset > 0, groupKey: key,
@@ -179,6 +186,54 @@ public enum SidebarLayout {
                            isHidden: offset > 0 && folded)
             }
         }
+    }
+
+    /// Cabeza de grupo de cada entrada de un bloque que cuelga de otra (las que no aparecen son
+    /// cabezas o sueltas). Un solo nivel: la cabeza es siempre una raíz.
+    ///
+    /// - Padre explícito: `parentID` si está en el bloque, subiendo hasta el primer antepasado sin
+    ///   padre en el bloque. Un ciclo de padres se trata como si no hubiera padre explícito.
+    /// - Worktree enlazado sin padre explícito: la primera entrada del bloque con su `repoKey`
+    ///   que no es worktree enlazado y no cuelga de nadie (la carpeta principal), si la hay.
+    ///   Si la raíz de una cadena es un worktree así, la cadena entera va bajo la principal.
+    private static func effectiveHeads(_ entries: [SidebarEntry]) -> [UUID: UUID] {
+        let byID = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        func explicitParent(_ entry: SidebarEntry) -> SidebarEntry? {
+            guard let parent = entry.parentID, parent != entry.id else { return nil }
+            return byID[parent]
+        }
+        // Antepasado más alto por `parentID`; `nil` sin padre en el bloque o si hay un ciclo.
+        func chainRoot(_ entry: SidebarEntry) -> SidebarEntry? {
+            var seen: Set<UUID> = [entry.id]
+            var current = entry
+            while let parent = explicitParent(current) {
+                guard seen.insert(parent.id).inserted else { return nil }
+                current = parent
+            }
+            return current.id == entry.id ? nil : current
+        }
+        // Solo las que tienen antepasado en el bloque.
+        let roots = Dictionary(entries.compactMap { entry in chainRoot(entry).map { (entry.id, $0) } },
+                               uniquingKeysWith: { first, _ in first })
+        // Carpeta principal de cada repo: la primera que no es worktree ni hija de otra.
+        var mains: [String: SidebarEntry] = [:]
+        for entry in entries where !entry.isLinkedWorktree && roots[entry.id] == nil {
+            if let key = entry.repoKey, mains[key] == nil { mains[key] = entry }
+        }
+        func main(for entry: SidebarEntry) -> SidebarEntry? {
+            guard entry.isLinkedWorktree, let key = entry.repoKey else { return nil }
+            return mains[key]
+        }
+
+        var heads: [UUID: UUID] = [:]
+        for entry in entries {
+            if let root = roots[entry.id] {
+                heads[entry.id] = (main(for: root) ?? root).id
+            } else if let main = main(for: entry) {
+                heads[entry.id] = main.id
+            }
+        }
+        return heads
     }
 
     /// Parte filas ya ordenadas en grupos contiguos: una cabeza con sus hijas, o una suelta.

@@ -15,6 +15,9 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
     public var pinned: Bool
     /// Color elegido por el usuario (índice en `0..<colorCount`); `nil` es el automático.
     public var colorIndex: Int?
+    /// Sesión desde la que se creó esta (worktree, conversación retomada…): la barra la anida
+    /// debajo. `nil` si se abrió suelta; si el padre ya no existe, se ignora.
+    public var parentID: UUID?
 
     /// Cuántos colores hay para elegir.
     public static let colorCount = 6
@@ -27,7 +30,8 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
         claudeArguments: String? = nil,
         customName: String? = nil,
         pinned: Bool = false,
-        colorIndex: Int? = nil
+        colorIndex: Int? = nil,
+        parentID: UUID? = nil
     ) {
         self.id = id
         self.path = path
@@ -37,6 +41,7 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
         self.customName = Self.cleanName(customName)
         self.pinned = pinned
         self.colorIndex = Self.cleanColor(colorIndex)
+        self.parentID = parentID
     }
 
     /// El índice solo si cae en `0..<colorCount`; fuera de rango vuelve al color automático.
@@ -122,7 +127,8 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, path, claudeSessionID, claudeWasRunning, claudeArguments, customName, pinned, colorIndex
+        case id, path, claudeSessionID, claudeWasRunning, claudeArguments, customName, pinned, colorIndex,
+             parentID
     }
 
     /// Tolera ficheros antiguos: las claves opcionales que falten toman su valor por defecto.
@@ -136,5 +142,6 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
         customName = Self.cleanName(try c.decodeIfPresent(String.self, forKey: .customName))
         pinned = try c.decodeIfPresent(Bool.self, forKey: .pinned) ?? false
         colorIndex = Self.cleanColor(try c.decodeIfPresent(Int.self, forKey: .colorIndex))
+        parentID = try c.decodeIfPresent(UUID.self, forKey: .parentID)
     }
 }

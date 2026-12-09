@@ -51,6 +51,24 @@ final class WindowState {
         UserDefaults.standard.set(clamped, forKey: Self.sidebarWidthKey)
     }
 
+    // MARK: Pantalla dividida
+
+    private static let splitFractionKey = "splitFraction"
+    /// Ancho mínimo de cada panel en pantalla dividida.
+    nonisolated static let splitMinimumWidth: CGFloat = 320
+
+    /// Parte del ancho (0…1) que ocupa el panel izquierdo. Se guarda en `UserDefaults`.
+    var splitFraction: Double = {
+        let stored = UserDefaults.standard.double(forKey: WindowState.splitFractionKey)
+        return stored > 0 && stored < 1 ? stored : 0.5
+    }() {
+        didSet { UserDefaults.standard.set(splitFraction, forKey: Self.splitFractionKey) }
+    }
+
+    /// Se está arrastrando la línea entre paneles. Como `sidebarResizing`: `PaneArea` congela el
+    /// tamaño de las terminales y la PTY se redimensiona una vez, al soltar.
+    var splitResizing = false
+
     // MARK: ⌘F
 
     enum FindStep { case up, down }
