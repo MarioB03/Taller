@@ -102,9 +102,9 @@ struct ShortcutsSheet: View {
     }
 }
 
+/// Fila informativa: no se pulsa, así que no se resalta al pasar el ratón.
 private struct ShortcutRow: View {
     let item: ShortcutItem
-    @State private var hovering = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -119,8 +119,6 @@ private struct ShortcutRow: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
-        .background(hovering ? Theme.hoverFill : .clear, in: RoundedRectangle(cornerRadius: 6))
-        .onHover { hovering = $0 }
         .accessibilityElement(children: .combine)
     }
 }

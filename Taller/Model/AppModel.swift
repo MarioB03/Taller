@@ -345,7 +345,8 @@ final class AppModel {
     /// Termina la terminal, quita la sesión y persiste. No pide confirmación: ver `requestClose(_:)`.
     func close(_ id: UUID) {
         guard let s = session(id) else { return }
-        // La seleccionada se ve siempre; si no, el orden completo para no perderla.
+        // Si la que se cierra está a la vista, el orden sin ocultas (la nueva seleccionada se verá);
+        // si es una hija oculta, el orden completo, que sí la contiene.
         let previousOrder = numberedOrder.contains(id) ? numberedOrder : order
         s.terminal?.onProcessExit = nil
         s.terminal?.onKeypress = nil
@@ -373,8 +374,9 @@ final class AppModel {
 
     /// Arrastrar en la barra lateral (spec, "Arrastrar"): una cabeza o una suelta mueve su grupo
     /// entero dentro del bloque; una hija se reordena dentro de su grupo. Cambia el registro (y
-    /// con él el orden de la barra y los atajos ⌘1…⌘9).
-    func move(_ moving: UUID, onto target: UUID) {
+    /// con él el orden de la barra y los atajos ⌘1…⌘9). Devuelve `true` si ha movido algo.
+    @discardableResult
+    func move(_ moving: UUID, onto target: UUID) -> Bool {
         let rows = sidebarRows
         let waiting = waitingIDs
         // La cabeza provisional de un grupo con la madre en espera arrastra como la madre.
@@ -384,12 +386,13 @@ final class AppModel {
         // la fila concreta que se ve (también si es la cabeza provisional de su propio grupo).
         let targetID = movesGroup ? realHead(forDisplayed: target, rows: rows, waiting: waiting) : target
         guard let ids = SidebarLayout.reorder(moving: movingID, onto: targetID, rows: rows),
-              ids != registry.records.map(\.id) else { return }
+              ids != registry.records.map(\.id) else { return false }
         registry.reorder(to: ids)
         let byID = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
         sessions = registry.records.compactMap { byID[$0.id] }
         refreshNames()
         save()
+        return true
     }
 
     /// Argumentos extra de `claude` para el repo de la sesión.

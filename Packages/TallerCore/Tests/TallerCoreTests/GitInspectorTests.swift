@@ -126,6 +126,34 @@ struct GitInspectorTests {
         #expect(info?.files == 0)
     }
 
+    @Test func repoYWorktreeCompartenClaveYCommonDir() async throws {
+        let base = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let repo = base.appendingPathComponent("repo")
+        try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+        try git(["init"], in: repo)
+        try "x\n".write(to: repo.appendingPathComponent("a.txt"), atomically: true, encoding: .utf8)
+        try git(["add", "."], in: repo)
+        try git(["commit", "-m", "inicial"], in: repo)
+        let worktree = base.appendingPathComponent("wt")
+        try git(["worktree", "add", "-b", "otra", worktree.path], in: repo)
+
+        let common = repo.appendingPathComponent(".git").resolvingSymlinksInPath().path
+        let repoKey = await GitInspector.repoKey(at: repo)
+        let worktreeKey = await GitInspector.repoKey(at: worktree)
+        #expect(repoKey == common)
+        #expect(worktreeKey == common)
+
+        guard case .repo(let repoInfo) = await GitInspector.check(at: repo),
+              case .repo(let worktreeInfo) = await GitInspector.check(at: worktree) else {
+            Issue.record("check no reconoce el repo o el worktree")
+            return
+        }
+        #expect(repoInfo.commonDir == common)
+        #expect(worktreeInfo.commonDir == common)
+        #expect(worktreeInfo.branch == "otra")
+    }
+
     // MARK: tuberías heredadas por procesos que git deja vivos
 
     /// Ejecuta `script` con el `sh` que git lanza para un alias `!…`: es git de verdad quien

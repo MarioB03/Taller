@@ -333,13 +333,18 @@ struct AppActions {
         window.sidebarAnimationID &+= 1
         let animation = window.sidebarAnimationID
         window.sidebarResizing = true
-        withAnimation(.easeInOut(duration: 0.2)) {
-            window.sidebarCollapsed.toggle()
-        } completion: {
-            // Si entretanto se ha vuelto a pulsar, la que termina es la otra animación.
+        // Si entretanto se ha vuelto a pulsar (o se arrastra el borde), la que termina es la otra.
+        let finish = {
             guard window.sidebarAnimationID == animation else { return }
             window.sidebarResizing = false
         }
+        withAnimation(.easeInOut(duration: 0.2)) {
+            window.sidebarCollapsed.toggle()
+        } completion: {
+            finish()
+        }
+        // Por si la completion de la animación no llega: las terminales no se quedan congeladas.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { finish() }
     }
 
     /// Estadísticas en la ventana principal, en lugar de las terminales. Con la ventana

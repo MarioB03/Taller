@@ -373,10 +373,11 @@ struct PaneArea: View {
     /// Hasta 6 carpetas recientes que siguen existiendo en disco.
     private var recentFolders: [String] {
         let fm = FileManager.default
-        return model.recentPaths.filter { path in
+        // `lazy`: solo se miran en disco las rutas hasta reunir las seis que se pintan.
+        return Array(model.recentPaths.lazy.filter { path in
             var isDirectory: ObjCBool = false
             return fm.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
-        }.prefix(6).map { $0 }
+        }.prefix(6))
     }
 
     private var emptyState: some View {

@@ -209,6 +209,8 @@ private struct SidebarResizeHandle: View {
                         let start = dragStartWidth ?? window.sidebarWidth
                         if dragStartWidth == nil {
                             dragStartWidth = start
+                            // Anula el reset pendiente de un ⌃⌘S reciente: el arrastre manda.
+                            window.sidebarAnimationID &+= 1
                             window.sidebarResizing = true
                         }
                         window.resizeSidebar(to: start + value.translation.width)

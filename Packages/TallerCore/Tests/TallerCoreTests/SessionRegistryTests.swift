@@ -99,27 +99,6 @@ import Testing
         #expect(p == NSHomeDirectory() + "/x")
     }
 
-    @Test func atajosSiguenElOrdenTrasMove() {
-        var reg = SessionRegistry()
-        let a = reg.add(path: "/tmp/a").record
-        let b = reg.add(path: "/tmp/b").record
-        let c = reg.add(path: "/tmp/c").record
-        #expect(reg.shortcutNumber(for: a.id) == 1)
-        reg.move(fromOffsets: IndexSet(integer: 2), toOffset: 0)
-        #expect(reg.records.map(\.id) == [c.id, a.id, b.id])
-        #expect(reg.shortcutNumber(for: c.id) == 1)
-        #expect(reg.shortcutNumber(for: b.id) == 3)
-    }
-
-    @Test func decimaSesionNoTieneAtajo() {
-        var reg = SessionRegistry()
-        var ids: [UUID] = []
-        for i in 0..<10 { ids.append(reg.add(path: "/tmp/r\(i)").record.id) }
-        #expect(reg.shortcutNumber(for: ids[8]) == 9)
-        #expect(reg.shortcutNumber(for: ids[9]) == nil)
-        #expect(reg.shortcutNumber(for: UUID()) == nil)
-    }
-
     @Test func removeQuitaElRegistro() {
         var reg = SessionRegistry()
         let a = reg.add(path: "/tmp/a").record

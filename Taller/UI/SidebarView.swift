@@ -152,8 +152,7 @@ struct SidebarView: View {
                 dropTarget = nil
                 dragging = nil
                 guard let id = items.first?.id, id != session.id else { return false }
-                model.move(id, onto: session.id)
-                return true
+                return model.move(id, onto: session.id)
             } isTargeted: { targeted in
                 // La fila arrastrada no se resalta como destino de sí misma.
                 if targeted && session.id != dragging {

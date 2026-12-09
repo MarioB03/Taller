@@ -92,13 +92,6 @@ public struct SessionRegistry: Codable, Equatable, Sendable {
         records.removeAll { $0.id == id }
     }
 
-    public mutating func move(fromOffsets: IndexSet, toOffset: Int) {
-        let moving = fromOffsets.sorted().map { records[$0] }
-        let before = fromOffsets.filter { $0 < toOffset }.count
-        for i in fromOffsets.sorted().reversed() { records.remove(at: i) }
-        records.insert(contentsOf: moving, at: toOffset - before)
-    }
-
     /// Reordena según `ids`; si no es una permutación exacta de los ids actuales, no hace nada.
     public mutating func reorder(to ids: [UUID]) {
         guard ids.count == records.count, Set(ids) == Set(records.map(\.id)) else { return }
@@ -110,12 +103,6 @@ public struct SessionRegistry: Codable, Equatable, Sendable {
     public mutating func update(id: UUID, _ body: (inout SessionRecord) -> Void) {
         guard let i = records.firstIndex(where: { $0.id == id }) else { return }
         body(&records[i])
-    }
-
-    /// Posición fija 1…9; `nil` a partir de la décima.
-    public func shortcutNumber(for id: UUID) -> Int? {
-        guard let i = records.firstIndex(where: { $0.id == id }), i < 9 else { return nil }
-        return i + 1
     }
 
     /// Copia de la versión anterior que deja `save(to:)` junto al fichero.
