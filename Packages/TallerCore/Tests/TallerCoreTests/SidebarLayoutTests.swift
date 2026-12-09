@@ -137,6 +137,14 @@ import Testing
         #expect(rows.allSatisfy { !$0.isChild && $0.groupKey == nil && $0.childCount == 0 })
     }
 
+    @Test func worktreeConPadreCerradoVuelveBajoLaPrincipal() {
+        let cerrada = UUID()
+        let rows = SidebarLayout.rows(
+            [entry(a, "r1"), entry(b, "r1", parent: cerrada, worktree: true)], collapsed: [])
+        #expect(rows.map(\.id) == [a, b])
+        #expect(row(b, in: rows)?.isChild == true)
+    }
+
     @Test func cadenaVaBajoLaRaiz() {
         // d → c → a; y un worktree hijo explícito de otro worktree que cuelga de la principal.
         let rows = SidebarLayout.rows(

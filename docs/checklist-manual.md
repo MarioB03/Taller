@@ -212,7 +212,7 @@ Anidado, fijadas y números
 - [ ] Un worktree abierto desde la paleta se anida bajo la sesión de la carpeta principal de su repo si hay una abierta; si no, va suelto, y se anida en cuanto se abre la carpeta principal.
 - [ ] La opción worktree de la paleta toma como padre la primera sesión de esa carpeta.
 - [ ] Un repo sin git o cuyo `rev-parse` falla va suelto, nunca anidado con otro.
-- [ ] Cerrar la madre de un grupo deja a sus hijas sueltas, en el mismo sitio de la barra.
+- [ ] Cerrar la madre de un grupo deja a sus hijas sueltas, en el mismo sitio de la barra; si una hija es un worktree, vuelve a anidarse bajo la sesión de la carpeta principal si hay una abierta.
 - [ ] Los grupos que estaban plegados antes de esta versión aparecen desplegados una vez; plegarlos de nuevo se recuerda.
 - [ ] Fijar una sesión (clic derecho o menú *Sesión*) la sube a *Fijadas*; ⌘1…⌘9 siguen el orden visible: fijadas primero, luego el resto en el orden de la barra.
 - [ ] Una sesión que entra en *Necesitan tu atención* y vuelve a salir no cambia en ningún momento los números ⌘1…⌘9 de las demás.
@@ -228,7 +228,7 @@ Anidado, fijadas y números
 Arrastrar
 
 - [ ] Arrastrar una madre mueve el grupo entero (madre e hijas) dentro de su bloque.
-- [ ] Arrastrar una hija la reordena dentro de su grupo; si queda la primera, pasa a madre y la anterior madre a hija.
+- [ ] Arrastrar una hija la reordena dentro de su grupo; nunca pasa a madre.
 - [ ] Con la madre en espera, arrastrar la cabeza provisional (la primera hija) mueve el grupo entero.
 - [ ] Soltar entre *Fijadas* y *Sesiones*, o una hija fuera de su grupo, no cambia nada (ni el orden ni los números ⌘1…⌘9).
 - [ ] Soltar una hija sobre la cabeza de su propio grupo no la mueve y no muestra línea de inserción.

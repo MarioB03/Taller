@@ -33,7 +33,7 @@ Regla nueva (sustituye a "mismo repo se anida bajo la primera"):
   carpeta principal del mismo repo (misma clave de repo y no es worktree enlazado), si la hay.
 - **Lo demás no se anida**: abrir otra vez la misma carpeta desde la paleta crea una sesión suelta.
 - Un solo nivel: si el padre es a su vez hija, se anida bajo la raíz.
-- Padre en otro bloque (una fijada y la otra no) o ya cerrado → la sesión queda suelta. Al cerrar el
+- Padre en otro bloque (una fijada y la otra no) o ya cerrado → la sesión queda suelta (si es un worktree enlazado, vuelve a la regla de worktree). Al cerrar el
   padre no se reescribe nada: sus hijas se ven sueltas (el `parentID` apunta a una sesión que ya no
   existe y se ignora).
 - Las sesiones ya guardadas no tienen `parentID`: se ven sueltas, salvo los worktrees.
