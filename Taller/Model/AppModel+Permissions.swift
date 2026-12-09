@@ -23,7 +23,8 @@ extension AppModel {
         terminal.send(text: answer.keystrokes)
         s.answeredSinceToolStart = true
         // Como si se hubiera pulsado la tecla: deja de esperar y quita botones y aviso. El
-        // siguiente evento real (PostToolUse, Stop…) pone el estado correcto.
-        setStatus(s, s.status.keypress(now: Date()))
+        // siguiente evento real (PostToolUse, Stop…) pone el estado correcto. Denegar (Esc)
+        // corta el turno sin `Stop`: queda a la espera de un prompt.
+        setStatus(s, s.status.keypress(now: Date(), dismissesPermission: answer == .deny))
     }
 }

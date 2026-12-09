@@ -67,7 +67,11 @@ import Testing
 
     @Test func parseSessionStart() {
         let e = HookEvent.parse(event: "SessionStart", payload: data(#"{"session_id":"abc","source":"startup"}"#))
-        #expect(e == .sessionStart(claudeSessionID: "abc"))
+        #expect(e == .sessionStart(claudeSessionID: "abc", newProcess: true))
+        let resumed = HookEvent.parse(event: "SessionStart", payload: data(#"{"session_id":"abc","source":"resume"}"#))
+        #expect(resumed == .sessionStart(claudeSessionID: "abc", newProcess: true))
+        let cleared = HookEvent.parse(event: "SessionStart", payload: data(#"{"session_id":"abc","source":"clear"}"#))
+        #expect(cleared == .sessionStart(claudeSessionID: "abc", newProcess: false))
         #expect(HookEvent.parse(event: "SessionStart", payload: data("{}")) == .sessionStart(claudeSessionID: nil))
     }
 

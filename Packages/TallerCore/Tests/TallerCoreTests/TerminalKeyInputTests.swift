@@ -81,7 +81,20 @@ import Testing
     ])
     func sinComandoCualquierTeclaCuentaComoEntrada(_ modifiers: TerminalKeyInput.Modifiers) {
         #expect(decide(8, modifiers, characters: "c") == .passThrough(notifiesKeypress: true))
-        #expect(decide(123, modifiers, characters: nil) == .passThrough(notifiesKeypress: true))
+        #expect(decide(0, modifiers, characters: "a") == .passThrough(notifiesKeypress: true))
+    }
+
+    /// Moverse por un diálogo de permiso (flechas, Tab, Inicio…) no lo contesta.
+    @Test(arguments: [UInt16(123), 124, 125, 126, 48, 115, 119, 116, 121, 122])
+    func teclasDeMoverseNoCuentanComoEntrada(_ keyCode: UInt16) {
+        #expect(decide(keyCode, Modifiers([]), characters: nil) == .passThrough(notifiesKeypress: false))
+    }
+
+    @Test func escYCtrlCCierranElDialogo() {
+        #expect(TerminalKeyInput.dismissesDialog(keyCode: 53, modifiers: [], charactersIgnoringModifiers: "\u{1b}"))
+        #expect(TerminalKeyInput.dismissesDialog(keyCode: 8, modifiers: .control, charactersIgnoringModifiers: "c"))
+        #expect(!TerminalKeyInput.dismissesDialog(keyCode: 8, modifiers: [], charactersIgnoringModifiers: "c"))
+        #expect(!TerminalKeyInput.dismissesDialog(keyCode: 36, modifiers: [], charactersIgnoringModifiers: "\r"))
     }
 
     // MARK: Modificadores

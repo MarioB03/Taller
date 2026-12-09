@@ -13,8 +13,9 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
 
     /// Se dispara en el hilo principal cuando termina el proceso de la shell.
     var onProcessExit: (() -> Void)?
-    /// Se dispara cuando el usuario envía datos desde el teclado.
-    var onKeypress: (() -> Void)? {
+    /// Se dispara cuando el usuario envía datos desde el teclado; el argumento dice si la tecla
+    /// cierra un diálogo sin aceptarlo (Esc, Ctrl-C).
+    var onKeypress: ((_ dismissesDialog: Bool) -> Void)? {
         didSet { terminalView.onKeypress = onKeypress }
     }
 
@@ -135,6 +136,19 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
             sessionID = pid
             shellIdentity = SessionProcesses.identity(of: pid)
         }
+    }
+
+    /// `true` si la shell está sola en primer plano en su terminal: ni Claude Code ni otro
+    /// programa delante (vim, un `npm test`…). `nil` si no se puede saber (sin PTY, o la shell
+    /// ya no es la que arrancó).
+    var shellIsInForeground: Bool? {
+        guard sessionID > 1, let process = terminalView.process,
+              case .success(let fd?) = process.duplicatePrimaryDescriptor() else { return nil }
+        let group = tcgetpgrp(fd)
+        close(fd)
+        guard group > 0 else { return nil }
+        if let leader = shellIdentity, !SessionProcesses.sessionIsStillOurs(sessionID, leader: leader) { return nil }
+        return SessionProcesses.shellIsAlone(inForegroundGroup: group, shell: sessionID)
     }
 
     /// La shell tal como arrancó (pid y hora de arranque). Si más tarde otro proceso hereda su
@@ -269,7 +283,7 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
 /// teclado (el first responder de la ventana del evento) y le pasa el evento a su
 /// `handleKeyDown`; si ninguna lo tiene, el evento sigue intacto.
 final class TallerTerminalView: LocalProcessTerminalView {
-    var onKeypress: (() -> Void)?
+    var onKeypress: ((_ dismissesDialog: Bool) -> Void)?
 
     /// Ficheros e imágenes (ver "Arrastrar y pegar").
     private static let draggedTypes: [NSPasteboard.PasteboardType] =
@@ -325,12 +339,16 @@ final class TallerTerminalView: LocalProcessTerminalView {
         )
         switch decision {
         case .sendShiftReturn:
-            onKeypress?()
+            onKeypress?(false)
             send(txt: TerminalKeyInput.shiftReturnSequence)
             return nil
         case .passThrough(let notifiesKeypress):
             if notifiesKeypress {
-                onKeypress?()
+                onKeypress?(TerminalKeyInput.dismissesDialog(
+                    keyCode: event.keyCode,
+                    modifiers: TerminalKeyInput.Modifiers(rawValue: flags.rawValue),
+                    charactersIgnoringModifiers: event.charactersIgnoringModifiers
+                ))
             }
             return event
         }

@@ -391,7 +391,9 @@ struct PaneArea: View {
         } else if Self.canOpenClaude(s) {
             PaneBottomBar(message: "Claude Code se ha cerrado", buttonTitle: "Abrir Claude Code") {
                 actions.focus(pane.id)
-                model.openClaude(s.id)
+                if !model.openClaude(s.id) {
+                    window.errorMessage = "Hay un programa abierto en la terminal. Ciérralo antes de abrir Claude Code."
+                }
             }
             .frame(width: pane.content.width, height: Self.reopenBarHeight)
             .contentShape(Rectangle())

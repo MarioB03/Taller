@@ -28,9 +28,32 @@ import Testing
         #expect(idle.reduce(.notification(message: "m", isIdleReminder: true), now: now) == idle)
     }
 
-    @Test func waitingPostToolWorks() {
-        let s = SessionStatus.waiting(message: "m").reduce(.postToolUse, now: now)
-        #expect(s == .working(since: now, activity: "Pensando"))
+    /// Otra herramienta en paralelo (o de un subagente) no saca de la espera: el diálogo sigue.
+    @Test func waitingIgnoresParallelTools() {
+        let waiting = SessionStatus.waiting(message: "m")
+        #expect(waiting.reduce(.postToolUse, now: now) == waiting)
+        #expect(waiting.reduce(.preToolUse(tool: "Read", activity: "Leyendo a"), now: now) == waiting)
+    }
+
+    @Test func idleReminderEndsInterruptedWork() {
+        let working = SessionStatus.working(since: t0, activity: "Pensando")
+        #expect(working.reduce(.notification(message: "m", isIdleReminder: true), now: now) == .idle(since: now))
+        let waiting = SessionStatus.waiting(message: "m")
+        #expect(waiting.reduce(.notification(message: "m", isIdleReminder: true), now: now) == waiting)
+    }
+
+    @Test func dismissingPermissionGoesIdle() {
+        let waiting = SessionStatus.waiting(message: "m")
+        #expect(waiting.keypress(now: now, dismissesPermission: true) == .idle(since: now))
+        #expect(waiting.keypress(now: now) == .working(since: now, activity: "Pensando"))
+    }
+
+    @Test func newClaudeProcessResetsStaleState() {
+        let working = SessionStatus.working(since: t0, activity: "Pensando")
+        #expect(working.reduce(.sessionStart(claudeSessionID: "a", newProcess: true), now: now) == .idle(since: now))
+        #expect(working.reduce(.sessionStart(claudeSessionID: "a", newProcess: false), now: now) == working)
+        let waiting = SessionStatus.waiting(message: "m")
+        #expect(waiting.reduce(.sessionStart(claudeSessionID: "a", newProcess: true), now: now) == .idle(since: now))
     }
 
     @Test func latePostToolUseDoesNotChangeState() {

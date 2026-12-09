@@ -55,8 +55,24 @@ public enum TerminalKeyInput {
         if returnKeyCodes.contains(keyCode) && modifiers == .shift && !hasMarkedText {
             return .sendShiftReturn
         }
-        // ⌘ solo cuenta como entrada de teclado si pega (⌘V); el resto son atajos.
-        let isInput = !modifiers.contains(.command) || charactersIgnoringModifiers?.lowercased() == "v"
+        // ⌘ solo cuenta como entrada de teclado si pega (⌘V); el resto son atajos. Las teclas
+        // de moverse (flechas, Tab, Inicio, Fin, AvPág, F1…) no contestan nada: en un diálogo
+        // de permiso solo cambian la opción resaltada.
+        let isInput = (!modifiers.contains(.command) || charactersIgnoringModifiers?.lowercased() == "v")
+            && !navigationKeyCodes.contains(keyCode)
         return .passThrough(notifiesKeypress: isInput)
+    }
+
+    /// Flechas, Tab, Inicio, Fin, RePág, AvPág y F1…F15.
+    public static let navigationKeyCodes: Set<UInt16> = [
+        123, 124, 125, 126, 48, 115, 119, 116, 121,
+        122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113,
+    ]
+
+    /// Esc, o Ctrl-C: en un diálogo de permiso de Claude Code lo cierran sin aceptar.
+    public static func dismissesDialog(keyCode: UInt16, modifiers: Modifiers, charactersIgnoringModifiers: String?) -> Bool {
+        if keyCode == 53 { return true }
+        return modifiers.subtracting([.capsLock, .numericPad, .function]) == .control
+            && charactersIgnoringModifiers?.lowercased() == "c"
     }
 }

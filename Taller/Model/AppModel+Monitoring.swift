@@ -11,6 +11,7 @@ extension AppModel {
                 try? await Task.sleep(for: AppModel.gitRefreshInterval)
                 guard let self else { return }
                 self.visibleIDs.forEach { self.refreshGit($0) }
+                self.detectVanishedClaude()
             }
         })
         loops.append(Task { [weak self] in
@@ -20,6 +21,37 @@ extension AppModel {
                 try? await Task.sleep(for: DailyUsageModel.refreshInterval)
             }
         })
+    }
+
+    // MARK: Claude Code desaparecido
+
+    /// Claude Code puede morir sin `SessionEnd` (crash, `kill`, falta de memoria): la orden es
+    /// `claude …; exec $SHELL -l`, así que la shell sigue viva y la sesión se quedaría trabajando
+    /// o esperando para siempre. Si en dos comprobaciones seguidas la shell está sola en primer
+    /// plano, Claude Code ya no está. Solo mira las que trabajan o esperan: una llamada al
+    /// sistema y un recorrido de procesos por sesión, sin git.
+    func detectVanishedClaude() {
+        for s in sessions where s.kind == .claude && !s.shellExited {
+            switch s.status {
+            case .working, .waiting: break
+            default:
+                s.shellForegroundChecks = 0
+                continue
+            }
+            guard s.terminal?.shellIsInForeground == true else {
+                s.shellForegroundChecks = 0
+                continue
+            }
+            s.shellForegroundChecks += 1
+            guard s.shellForegroundChecks >= 2 else { continue }
+            s.shellForegroundChecks = 0
+            AppLog.error("Claude Code ya no está en la sesión \(s.id) y no avisó al salir", category: "AppModel")
+            s.lastTool = nil
+            s.toolsInFlight = 0
+            setStatus(s, s.status.reduce(.processExited, now: Date()))
+            setPendingPermission(s, nil)
+            setClaudeWasRunning(false, id: s.id)
+        }
     }
 
     // MARK: Git

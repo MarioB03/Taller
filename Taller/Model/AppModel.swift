@@ -683,11 +683,13 @@ final class AppModel {
             command: command,
             extraEnv: ["TALLER_SOCKET": socketURL.path]
         )
-        terminal.onKeypress = { [weak self, weak s] in
+        terminal.onKeypress = { [weak self, weak s] dismissesDialog in
             guard let s else { return }
             // Un aviso de permiso que llegue después puede ser de un diálogo ya contestado.
             s.answeredSinceToolStart = true
-            self?.setStatus(s, s.status.keypress(now: Date()))
+            // Esc en un diálogo de permiso lo deniega y corta el turno (no llega `Stop`).
+            let dismisses = dismissesDialog && s.pendingPermission != nil
+            self?.setStatus(s, s.status.keypress(now: Date(), dismissesPermission: dismisses))
         }
         terminal.onProcessExit = { [weak self] in
             self?.claudeExited(id)
@@ -723,13 +725,18 @@ final class AppModel {
 
     /// Claude Code se ha cerrado pero la shell sigue viva: escribe en ella la orden que
     /// retoma la conversación con `--settings`, para volver a tener estado en vivo.
-    func openClaude(_ id: UUID) {
+    /// Devuelve `false` si no se ha escrito nada porque hay otro programa en primer plano (vim,
+    /// unos tests…): la orden le llegaría a él.
+    @discardableResult
+    func openClaude(_ id: UUID) -> Bool {
         guard let s = session(id), s.kind == .claude, s.status == .claudeExited, !s.shellExited,
               let terminal = s.terminal,
-              let record = registry.records.first(where: { $0.id == id }) else { return }
+              let record = registry.records.first(where: { $0.id == id }) else { return true }
+        guard terminal.shellIsInForeground != false else { return false }
         // Ctrl-U borra lo que hubiera a medio escribir en la línea antes de la orden.
         terminal.send(text: "\u{15}" + LaunchCommand.claudeOnly(record: record, settingsPath: settingsURL.path,
                                                                    allowContinue: allowsContinue(record)) + "\r")
+        return true
     }
 
     /// Alguna sesión está trabajando o esperando respuesta.

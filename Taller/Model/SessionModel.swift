@@ -20,6 +20,9 @@ final class SessionModel: Identifiable {
     @ObservationIgnored var lastTool: (tool: String, activity: String)?
     @ObservationIgnored var toolsInFlight = 0
     @ObservationIgnored var answeredSinceToolStart = false
+    /// Comprobaciones seguidas con la shell sola en primer plano mientras trabajaba o esperaba
+    /// (`AppModel.detectVanishedClaude`).
+    @ObservationIgnored var shellForegroundChecks = 0
     var git: GitInfo?
     /// Aún no se sabe su proyecto (sesión recién creada, o del arranque sin clave guardada): no
     /// sale en ninguna sección de la barra hasta que llega la clave o vence el límite de 0,5 s.

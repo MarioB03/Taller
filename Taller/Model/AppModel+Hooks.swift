@@ -56,6 +56,12 @@ extension AppModel {
             break
         }
         setStatus(s, s.status.reduce(event, now: Date()))
+        // Ha terminado la última herramienta en curso con la sesión aún esperando: el diálogo
+        // ya no está (se contestó sin pasar por el teclado de Taller, o el aviso llegó tarde).
+        // Si queda otra en curso, puede ser la que pidió el permiso: se sigue esperando.
+        if case .postToolUse = event, case .waiting = s.status, s.toolsInFlight == 0 {
+            setStatus(s, s.status.keypress(now: Date()))
+        }
         // Si el estado no ha pasado a esperar (p. ej. Claude Code ya había salido), `setStatus`
         // no ha cambiado nada y el permiso no se puede contestar: sin botones.
         if case .waiting = s.status {} else { setPendingPermission(s, nil) }
@@ -70,12 +76,16 @@ extension AppModel {
         }
 
         switch event {
-        case .sessionStart(let claudeSessionID):
-            registry.update(id: id) { record in
-                if let claudeSessionID { record.claudeSessionID = claudeSessionID }
-                record.claudeWasRunning = true
+        case .sessionStart(let claudeSessionID, _):
+            // Solo se guarda si cambia algo: al restaurar N sesiones serían N escrituras iguales.
+            if let record = registry.records.first(where: { $0.id == id }),
+               (claudeSessionID != nil && record.claudeSessionID != claudeSessionID) || !record.claudeWasRunning {
+                registry.update(id: id) { record in
+                    if let claudeSessionID { record.claudeSessionID = claudeSessionID }
+                    record.claudeWasRunning = true
+                }
+                save()
             }
-            save()
             refreshUsage(id)
         case .userPromptSubmit:
             // El tema de la sesión (último prompt) se ve sin esperar al final de la respuesta.

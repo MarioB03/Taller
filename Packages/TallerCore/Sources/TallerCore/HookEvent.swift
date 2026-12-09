@@ -21,7 +21,10 @@ public struct HookEnvelope: Codable, Sendable {
 }
 
 public enum HookEvent: Equatable, Sendable {
-    case sessionStart(claudeSessionID: String?)
+    /// `newProcess`: Claude Code acaba de arrancar (`source` `startup` o `resume`), no un
+    /// `/clear` ni una compactación dentro del mismo proceso. Lo que hubiera antes (trabajando,
+    /// esperando) era de un Claude Code que ya no existe.
+    case sessionStart(claudeSessionID: String?, newProcess: Bool = false)
     case userPromptSubmit
     case preToolUse(tool: String, activity: String)
     case postToolUse
@@ -58,7 +61,9 @@ public enum HookEvent: Equatable, Sendable {
 
         switch event {
         case "SessionStart":
-            return .sessionStart(claudeSessionID: json["session_id"] as? String)
+            let source = json["source"] as? String
+            return .sessionStart(claudeSessionID: json["session_id"] as? String,
+                                 newProcess: source == "startup" || source == "resume")
         case "UserPromptSubmit":
             return .userPromptSubmit
         case "PreToolUse":

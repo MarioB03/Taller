@@ -87,6 +87,15 @@ public enum SessionProcesses {
         }
     }
 
+    /// `true` si el grupo en primer plano de la terminal (`foregroundGroup`, de `tcgetpgrp`) es
+    /// el de la shell `shell` y la shell está sola en él: no hay ningún programa delante.
+    /// Comprueba el grupo entero porque una shell sin control de trabajos lanza los programas
+    /// en su propio grupo.
+    public static func shellIsAlone(inForegroundGroup foregroundGroup: pid_t, shell: pid_t) -> Bool {
+        guard shell > 1, foregroundGroup == shell else { return false }
+        return !pids(inSession: shell).contains { $0 != shell && getpgid($0) == shell }
+    }
+
     /// Envía `signal` a cada proceso de la sesión y a cada grupo distinto entre ellos
     /// (`kill(-pgid)`, por si algo nace entre la enumeración y la señal). Nunca toca el grupo
     /// del propio proceso ni los grupos 0 y 1.
