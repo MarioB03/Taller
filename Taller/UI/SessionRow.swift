@@ -89,6 +89,7 @@ struct SessionRow: View {
                 Button("Retomar otra conversación…") { actions.resumeConversation(from: session.id) }
             }
             Button("Abrir terminal aquí") { actions.openTerminal(nextTo: session.id) }
+                .disabled(session.folderMissing)
             if session.git != nil {
                 Button("Nueva sesión en un worktree…") { actions.newWorktree(from: session.id) }
             }

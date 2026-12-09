@@ -31,6 +31,31 @@ import Testing
         #expect(record.kind == .claude)
     }
 
+    @Test func idaYVueltaConTodosLosCampos() throws {
+        let record = SessionRecord(
+            id: UUID(),
+            path: "/tmp/a",
+            claudeSessionID: "abc-123",
+            claudeWasRunning: true,
+            claudeArguments: "--model opus",
+            customName: "Mi sesión",
+            pinned: true,
+            colorIndex: 2,
+            parentID: UUID(),
+            kind: .terminal
+        )
+        let data = try JSONEncoder().encode(record)
+        let back = try JSONDecoder().decode(SessionRecord.self, from: data)
+        #expect(back == record)
+        #expect(back.claudeSessionID == "abc-123")
+        #expect(back.claudeWasRunning)
+        #expect(back.claudeArguments == "--model opus")
+        #expect(back.customName == "Mi sesión")
+        #expect(back.pinned)
+        #expect(back.colorIndex == 2)
+        #expect(back.kind == .terminal)
+    }
+
     @Test func terminalIdaYVuelta() throws {
         let record = SessionRecord(path: "/tmp/a", kind: .terminal)
         let data = try JSONEncoder().encode(record)

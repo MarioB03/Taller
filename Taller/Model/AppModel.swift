@@ -296,7 +296,7 @@ final class AppModel {
     /// Claude ni se apunta en recientes: la carpeta ya lo está.
     @discardableResult
     func openTerminal(nextTo id: UUID) -> UUID? {
-        guard let origin = session(id) else { return nil }
+        guard let origin = session(id), !origin.folderMissing else { return nil }
         return openFolder(URL(fileURLWithPath: origin.record.path, isDirectory: true),
                           kind: .terminal, remember: false, parent: id)
     }
@@ -320,9 +320,12 @@ final class AppModel {
         registry.records(atPath: path).count
     }
 
-    /// Primera sesión abierta de esa carpeta (para crear un worktree desde ella).
+    /// Primera sesión de Claude Code abierta de esa carpeta, o la primera de cualquier tipo si
+    /// solo hay terminales (para crear un worktree desde ella: así hereda los argumentos de
+    /// Claude de la hermana de Claude y no los de una terminal).
     func firstSession(atPath path: String) -> UUID? {
-        registry.records(atPath: path).first?.id
+        let records = registry.records(atPath: path)
+        return (records.first { $0.kind == .claude } ?? records.first)?.id
     }
 
     /// Recalcula `· N` en los nombres tras crear, cerrar o mover sesiones.
