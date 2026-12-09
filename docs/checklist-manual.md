@@ -193,6 +193,39 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 - [ ] Clic derecho › *Argumentos de Claude Code…* (p. ej. `--model opus`) se aplica la próxima vez que se abre Claude Code.
 - [ ] Ajustes › Mostrar en Finder abre la carpeta de `taller.log`.
 
+## Barra lateral (v1.9)
+
+Plegado y ancho
+
+- [ ] Con una sesión trabajando (Claude Code escribiendo), arrastrar el borde de la barra lateral: la terminal se redibuja una sola vez al soltar, sin parpadear ni reflujar el texto mientras se arrastra.
+- [ ] Plegar y desplegar con ⌃⌘S (y desde el menú) con una sesión trabajando: la animación es fluida y la terminal queda bien dibujada, sin líneas rotas ni tamaño erróneo.
+- [ ] Doble clic en el borde vuelve al ancho por defecto; ⌃⌘S sobre una barra ya plegada la despliega con el ancho que tenía.
+- [ ] El borde de 6 pt admite a la vez el arrastre y el doble clic: arrastrar no dispara el doble clic y un doble clic rápido no mueve el ancho.
+- [ ] El ancho elegido y el estado plegado se conservan al cerrar y volver a abrir Taller.
+
+Anidado, fijadas y números
+
+- [ ] Un worktree de un repo con otra sesión del mismo repo abierta aparece anidado bajo ella (sangría y triángulo); un repo sin git o cuyo `rev-parse` falla va suelto, nunca anidado con otro.
+- [ ] Fijar una sesión (clic derecho o menú *Sesión*) la sube a *Fijadas*; ⌘1…⌘9 siguen el orden visible: fijadas primero, luego por repo.
+- [ ] Una sesión que entra en *Necesitan tu atención* y vuelve a salir no cambia en ningún momento los números ⌘1…⌘9 de las demás.
+- [ ] Madre de un grupo en espera: en *Sesiones* la primera hija hace de cabeza (con `+N` si el grupo está plegado) y ninguna hija queda sangrada bajo una madre ausente.
+- [ ] Cerrar la madre de un grupo: la siguiente hija pasa a madre; un grupo que queda con una sola sesión pierde el triángulo y la sangría.
+- [ ] Plegar un grupo con una hija seleccionada: la selección pasa a la madre y la terminal con foco no queda oculta.
+- [ ] El triángulo de plegar es fácil de acertar con el ratón (la zona de clic es mayor que el dibujo) y un clic en él no selecciona la fila.
+- [ ] Tras fijar o cambiar el color de una sesión, el menú *Sesión* de la barra de menús ya refleja el cambio sin tener que reabrir la app.
+
+Color
+
+- [ ] Clic derecho › *Color*: las muestras del submenú se ven en color, no en monocromo (plantilla del sistema).
+- [ ] El color elegido se ve en los tres sitios: fila de la barra lateral, barra de herramientas de la sesión y cabecera del panel secundario (split).
+- [ ] Quitar el color deja los tres sitios con el aspecto normal; el color se conserva tras reabrir Taller.
+
+Atajos y pantalla vacía
+
+- [ ] ⌘/ abre la hoja de atajos con todos los atajos agrupados y se cierra con Esc o al volver a pulsar ⌘/.
+- [ ] Sin ninguna sesión y sin carpetas recientes, la pantalla vacía muestra solo la invitación a abrir una carpeta, sin lista.
+- [ ] Sin ninguna sesión y con carpetas recientes, la pantalla vacía las lista; un clic en una abre sesión en esa carpeta.
+
 ## Actualizaciones
 
 - [ ] Ajustes muestra la versión instalada (`Versión 1.8 (8)`).
