@@ -68,4 +68,18 @@ import Testing
         let data = try JSONEncoder().encode(SessionRecord(path: "/tmp/a"))
         #expect(!String(decoding: data, as: UTF8.self).contains("kind"))
     }
+
+    @Test func registroAntiguoSinProjectKeyCarga() throws {
+        let json = #"{"id":"\#(UUID().uuidString)","path":"/tmp/a"}"#
+        let record = try JSONDecoder().decode(SessionRecord.self, from: Data(json.utf8))
+        #expect(record.projectKey == nil)
+        #expect(!String(decoding: try JSONEncoder().encode(record), as: UTF8.self).contains("projectKey"))
+    }
+
+    @Test func projectKeySeConservaAlCodificar() throws {
+        let record = SessionRecord(path: "/tmp/a", projectKey: "/r/ACME2/.git")
+        let back = try JSONDecoder().decode(SessionRecord.self, from: try JSONEncoder().encode(record))
+        #expect(back == record)
+        #expect(back.projectKey == "/r/ACME2/.git")
+    }
 }

@@ -29,6 +29,9 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
     public var parentID: UUID?
     /// Claude Code (por defecto) o terminal sin Claude. No se escribe si es `.claude`.
     public var kind: SessionKind
+    /// Proyecto al que pertenece (ver `ProjectIdentity`); `nil` hasta que se resuelve. Se escribe
+    /// solo si existe, así una versión anterior de Taller lee el fichero sin problema.
+    public var projectKey: String?
 
     /// Cuántos colores hay para elegir.
     public static let colorCount = 6
@@ -43,7 +46,8 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
         pinned: Bool = false,
         colorIndex: Int? = nil,
         parentID: UUID? = nil,
-        kind: SessionKind = .claude
+        kind: SessionKind = .claude,
+        projectKey: String? = nil
     ) {
         self.id = id
         self.path = path
@@ -55,6 +59,7 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
         self.colorIndex = Self.cleanColor(colorIndex)
         self.parentID = parentID
         self.kind = kind
+        self.projectKey = projectKey
     }
 
     /// El índice solo si cae en `0..<colorCount`; fuera de rango vuelve al color automático.
@@ -141,7 +146,7 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case id, path, claudeSessionID, claudeWasRunning, claudeArguments, customName, pinned, colorIndex,
-             parentID, kind
+             parentID, kind, projectKey
     }
 
     /// Tolera ficheros antiguos: las claves opcionales que falten toman su valor por defecto.
@@ -157,6 +162,7 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
         colorIndex = Self.cleanColor(try c.decodeIfPresent(Int.self, forKey: .colorIndex))
         parentID = try c.decodeIfPresent(UUID.self, forKey: .parentID)
         kind = try c.decodeIfPresent(SessionKind.self, forKey: .kind) ?? .claude
+        projectKey = try c.decodeIfPresent(String.self, forKey: .projectKey)
     }
 
     /// Como el sintetizado, pero sin escribir `kind` cuando es `.claude` (formato antiguo).
@@ -172,5 +178,6 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
         try c.encodeIfPresent(colorIndex, forKey: .colorIndex)
         try c.encodeIfPresent(parentID, forKey: .parentID)
         if kind != .claude { try c.encode(kind, forKey: .kind) }
+        try c.encodeIfPresent(projectKey, forKey: .projectKey)
     }
 }
