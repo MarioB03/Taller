@@ -148,7 +148,7 @@ public enum SidebarLayout {
     }
 
     /// `nil` si no se permite (spec, "Arrastrar"): misma fila, desconocida, otro bloque, una hija
-    /// fuera de su grupo o una cabeza sobre su propio grupo.
+    /// fuera de su grupo, una hija sobre su cabeza o una cabeza sobre su propio grupo.
     private static func dropPlan(moving: UUID, onto target: UUID, rows: [SidebarRow]) -> DropPlan? {
         guard moving != target,
               let from = rows.firstIndex(where: { $0.id == moving }),
@@ -162,6 +162,8 @@ public enum SidebarLayout {
         let movesChild = rows[from].isChild
         // Una hija solo se reordena dentro de su grupo; una cabeza o suelta, solo fuera del suyo.
         guard movesChild == (movingGroup == targetGroup) else { return nil }
+        // Con padres explícitos una hija no puede pasar a cabeza: soltarla sobre la suya no hace nada.
+        if movesChild, !rows[to].isChild { return nil }
         return DropPlan(grouped: grouped, from: from, to: to, movingGroup: movingGroup,
                         targetGroup: targetGroup, movesChild: movesChild)
     }

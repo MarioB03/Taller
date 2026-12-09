@@ -223,8 +223,17 @@ import Testing
         let rows = SidebarLayout.rows(
             [entry(a, "r1"), entry(c, "r1", parent: a), entry(d, "r1", parent: a)], collapsed: [])
         #expect(SidebarLayout.reorder(moving: d, onto: c, rows: rows) == [a, d, c])
-        #expect(SidebarLayout.reorder(moving: c, onto: a, rows: rows) == [c, a, d])
         #expect(SidebarLayout.reorder(moving: c, onto: d, rows: rows) == [a, d, c])
+    }
+
+    @Test func hijaSobreSuCabezaNoSeMueve() {
+        // Con padres explícitos una hija no pasa a cabeza: ni se mueve ni hay línea.
+        let rows = SidebarLayout.rows(
+            [entry(a, "r1"), entry(c, "r1", parent: a), entry(d, "r1", parent: a)], collapsed: [])
+        #expect(SidebarLayout.reorder(moving: c, onto: a, rows: rows) == nil)
+        #expect(SidebarLayout.reorder(moving: d, onto: a, rows: rows) == nil)
+        #expect(SidebarLayout.insertionMarker(moving: c, onto: a, rows: rows) == nil)
+        #expect(SidebarLayout.insertionMarker(moving: d, onto: a, rows: rows) == nil)
     }
 
     @Test func hijaFueraDeSuGrupoNoSeMueve() {
