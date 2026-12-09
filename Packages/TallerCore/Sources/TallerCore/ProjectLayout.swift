@@ -39,6 +39,18 @@ public struct ProjectSection: Equatable, Sendable {
     }
 }
 
+/// Línea de inserción al reordenar: la fila junto a la que se pinta y en qué borde.
+public struct InsertionMarker: Equatable, Sendable {
+    public enum Edge: Equatable, Sendable { case top, bottom }
+    public let anchor: UUID   // fila junto a la que se pinta la línea
+    public let edge: Edge
+
+    public init(anchor: UUID, edge: Edge) {
+        self.anchor = anchor
+        self.edge = edge
+    }
+}
+
 /// Orden de la barra lateral por proyectos (spec §2–§5). Lógica pura, sin estado.
 public enum ProjectLayout {
     public static func rank(_ status: SessionStatus, kind: SessionKind) -> StatusRank {

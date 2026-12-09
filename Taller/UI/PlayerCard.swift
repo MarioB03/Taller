@@ -8,21 +8,106 @@ import TallerCore
 struct PlayerCard: View {
     let player: PlayerModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Plegado por defecto: una fila. Solo afecta a la canción; la invitación y "Nada sonando"
+    /// ya son pequeñas y no se pliegan.
+    @AppStorage("playerExpanded") private var expanded = false
 
     private var state: NowPlayingState { player.state }
     private var palette: CardPalette { state.display == .track ? player.palette : .neutral }
+    private var isCompact: Bool {
+        if case .player = player.card, state.display == .track, state.track != nil { return !expanded }
+        return false
+    }
 
     var body: some View {
-        content
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(palette.background), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color(palette.border)))
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: palette)
-            .padding(.horizontal, 8)
-            .padding(.bottom, 8)
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(player.activeService.map { "Reproductor de \($0.displayName)" } ?? "Reproductor de música")
+        Group {
+            if isCompact, let track = state.track {
+                compactRow(track)
+            } else {
+                content
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color(palette.background), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color(palette.border)))
+                    .overlay(alignment: .topTrailing) { collapseButton }
+            }
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: isCompact)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: palette)
+        .padding(.horizontal, 8)
+        .padding(.bottom, 8)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(player.activeService.map { "Reproductor de \($0.displayName)" } ?? "Reproductor de música")
+    }
+
+    // MARK: Fila plegada
+
+    /// Fila de ~32 pt sin borde. Un clic fuera de los botones despliega la tarjeta; no es un
+    /// `Button`, así que no acepta el foco del teclado.
+    private func compactRow(_ track: TrackInfo) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: state.isPlaying ? "waveform" : "pause.fill")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Color(palette.accent))
+                .frame(width: 14)
+                .accessibilityHidden(true)
+            Text(compactTitle(track))
+                .font(Theme.chrome(12))
+                .foregroundStyle(Color(palette.primaryText))
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            compactButton(state.isPlaying ? "pause.fill" : "play.fill",
+                          label: state.isPlaying ? "Pausar" : "Reproducir", action: player.playPause)
+            compactButton("forward.end.fill", label: "Siguiente", action: player.next)
+        }
+        .padding(.leading, 10)
+        .padding(.trailing, 4)
+        .frame(height: 32)
+        .background(Color(palette.background).opacity(0.6), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .contentShape(Rectangle())
+        .onTapGesture { setExpanded(true) }
+        .help("Desplegar el reproductor")
+        .accessibilityAction(named: "Desplegar el reproductor") { setExpanded(true) }
+    }
+
+    private func compactTitle(_ track: TrackInfo) -> String {
+        track.artist.isEmpty ? track.name : "\(track.name) — \(track.artist)"
+    }
+
+    private func compactButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Color(palette.primaryText))
+                .frame(width: 26, height: 26)
+                .contentShape(Rectangle())
+        }
+        .cardButton()
+        .help(label)
+        .accessibilityLabel(label)
+    }
+
+    /// Chevron de la tarjeta desplegada con canción: la vuelve a plegar.
+    @ViewBuilder
+    private var collapseButton: some View {
+        if case .player = player.card, state.display == .track {
+            Button { setExpanded(false) } label: {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Color(palette.secondaryText))
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .cardButton()
+            .padding(4)
+            .help("Plegar el reproductor")
+            .accessibilityLabel("Plegar el reproductor")
+        }
+    }
+
+    private func setExpanded(_ value: Bool) {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { expanded = value }
     }
 
     @ViewBuilder
