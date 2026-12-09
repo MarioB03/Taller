@@ -1,7 +1,13 @@
 import Foundation
 
 /// Qué arranca una sesión: Claude Code o solo una terminal (la shell del usuario).
-public enum SessionKind: String, Codable, Sendable { case claude, terminal }
+public enum SessionKind: String, Codable, Sendable {
+    case claude, terminal
+
+    /// Su estado sigue a Claude Code (eventos de los hooks y teclas mientras espera) y puede
+    /// pedir atención. Una terminal no: nunca espera ni entra en *Necesitan tu atención*.
+    public var followsClaudeStatus: Bool { self == .claude }
+}
 
 /// Una sesión persistida: una carpeta de repo y el estado de Claude en ella.
 public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {

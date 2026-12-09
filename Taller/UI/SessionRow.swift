@@ -83,8 +83,12 @@ struct SessionRow: View {
         }
         .contextMenu {
             Button("Renombrar…") { actions.rename(session.id) }
-            Button("Argumentos de Claude Code…") { actions.editArguments(session.id) }
-            Button("Retomar otra conversación…") { actions.resumeConversation(from: session.id) }
+            // Lo que es de Claude Code no tiene sentido en una terminal.
+            if session.kind == .claude {
+                Button("Argumentos de Claude Code…") { actions.editArguments(session.id) }
+                Button("Retomar otra conversación…") { actions.resumeConversation(from: session.id) }
+            }
+            Button("Abrir terminal aquí") { actions.openTerminal(nextTo: session.id) }
             if session.git != nil {
                 Button("Nueva sesión en un worktree…") { actions.newWorktree(from: session.id) }
             }
@@ -153,13 +157,14 @@ struct SessionRow: View {
     private func activityText(now: Date) -> String {
         session.folderMissing
             ? "La carpeta ya no existe"
-            : SessionText.activity(session.status, now: now, waitingSince: session.waitingSince)
+            : SessionText.activity(session.status, now: now, waitingSince: session.waitingSince, kind: session.kind)
     }
 
     private func content(activity: String) -> some View {
         let style = Theme.style(for: session.status)
         return HStack(alignment: .top, spacing: 9) {
-            RepoAvatarView(name: session.displayName, size: avatarSize, colorIndex: model.colorIndex(for: session.id))
+            SessionAvatarView(name: session.displayName, kind: session.kind, size: avatarSize,
+                              colorIndex: model.colorIndex(for: session.id))
                 .padding(.top, isChild ? 2 : 1)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {

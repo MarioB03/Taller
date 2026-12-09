@@ -27,8 +27,8 @@ struct SplitDropOverlay: View {
         return ZStack {
             Rectangle().fill(isTargeted ? Theme.accent.opacity(0.15) : Color.clear)
             VStack(spacing: 10) {
-                RepoAvatarView(name: session.displayName, size: 34,
-                               colorIndex: actions.model.colorIndex(for: session.id))
+                SessionAvatarView(name: session.displayName, kind: session.kind, size: 34,
+                                  colorIndex: actions.model.colorIndex(for: session.id))
                 Text(session.displayName)
                     .font(Theme.chrome(14, .semibold))
                     .foregroundStyle(Theme.text)

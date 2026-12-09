@@ -132,7 +132,8 @@ private struct TallerCommands: Commands {
                 if let id = actions.focusedID { actions.resumeConversation(from: id) }
             }
             .keyboardShortcut("r", modifiers: [.command, .shift])
-            .disabled(!actions.window.isVisible || actions.focused == nil)
+            // Una terminal no tiene conversaciones.
+            .disabled(!actions.window.isVisible || actions.focused?.kind != .claude)
             Button("Nueva sesión en un worktree…") {
                 if let id = actions.focusedID { actions.newWorktree(from: id) }
             }

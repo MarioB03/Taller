@@ -90,6 +90,8 @@ final class WindowState {
     var renaming: UUID?
     /// Sesión desde cuyo repo se va a crear un worktree (hoja abierta).
     var worktreeSource: UUID?
+    /// Qué abre la hoja de worktree en él: Claude Code o una terminal.
+    var worktreeKind: SessionKind = .claude
     /// Sesión de cuya carpeta se elige una conversación que retomar (hoja abierta).
     var resumeSource: UUID?
     /// Sesión de worktree que espera confirmación para eliminarse.

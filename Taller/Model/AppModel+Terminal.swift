@@ -57,7 +57,7 @@ extension AppModel {
 
     /// Claude Code abierto y sin un permiso o pregunta a la vista (ver `QuickPrompts.acceptsPrompts`).
     func canSendPrompt(to s: SessionModel) -> Bool {
-        guard s.terminal != nil, !s.shellExited, !s.folderMissing else { return false }
+        guard s.kind == .claude, s.terminal != nil, !s.shellExited, !s.folderMissing else { return false }
         return QuickPrompts.acceptsPrompts(s.status)
     }
 

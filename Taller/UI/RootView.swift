@@ -271,7 +271,8 @@ private struct SessionSheets: ViewModifier {
                 set: { if $0 == nil { window.worktreeSource = nil } }
             )) { session in
                 WorktreeSheet(session: session) { branch in
-                    let created = await model.createWorktree(from: session.id, branch: branch)
+                    let created = await model.createWorktree(from: session.id, branch: branch,
+                                                             kind: window.worktreeKind)
                     if created == nil { window.focusedPane = .primary }
                     return created
                 }

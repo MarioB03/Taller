@@ -72,7 +72,7 @@ struct CommandPalette: View {
         model.orderedSessions
             .filter { s in
                 PaletteSearch.matches(query, fields: [
-                    s.displayName, s.git?.branch ?? "", SessionText.stateLabel(s.status),
+                    s.displayName, s.git?.branch ?? "", SessionText.stateLabel(s.status, kind: s.kind),
                 ])
             }
             .map(Entry.session)
@@ -86,7 +86,7 @@ struct CommandPalette: View {
         if actions.focused?.git != nil, PaletteSearch.matches(query, fields: [Self.worktreeTitle, "worktree"]) {
             result.append(.worktree)
         }
-        if actions.focused != nil, PaletteSearch.matches(query, fields: [Self.resumeTitle, "retomar", "resume"]) {
+        if actions.focused?.kind == .claude, PaletteSearch.matches(query, fields: [Self.resumeTitle, "retomar", "resume"]) {
             result.append(.resume)
         }
         if PaletteSearch.matches(query, fields: [Self.statsTitle, "uso", "tokens"]) { result.append(.stats) }
@@ -251,7 +251,7 @@ struct CommandPalette: View {
         switch entry {
         case .session(let s):
             let style = Theme.style(for: s.status)
-            RepoAvatarView(name: s.displayName, size: 24)
+            SessionAvatarView(name: s.displayName, kind: s.kind, size: 24)
             Text(s.displayName)
                 .font(Theme.chrome(14, .medium))
                 .lineLimit(1)
@@ -265,7 +265,7 @@ struct CommandPalette: View {
             Spacer(minLength: 8)
             HStack(spacing: 6) {
                 StatusDot(color: style.dot)
-                Text(SessionText.stateLabel(s.status))
+                Text(SessionText.stateLabel(s.status, kind: s.kind))
             }
             .font(Theme.chrome(12))
             .foregroundStyle(style.activity)

@@ -68,7 +68,7 @@ struct MenuBarMenu: View {
     private func item(_ session: SessionModel, now: Date) -> some View {
         let activity = session.folderMissing
             ? "La carpeta ya no existe"
-            : SessionText.activity(session.status, now: now, waitingSince: session.waitingSince)
+            : SessionText.activity(session.status, now: now, waitingSince: session.waitingSince, kind: session.kind)
         return Button(SessionText.menuBarItem(name: session.displayName, activity: activity)) {
             AppDelegate.showMainWindow()
             actions.select(session.id)

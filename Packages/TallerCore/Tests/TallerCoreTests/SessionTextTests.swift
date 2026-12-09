@@ -57,6 +57,23 @@ import Testing
         #expect(SessionText.stateLabel(.claudeExited) == "Claude Code cerrado")
     }
 
+    @Test func unaTerminalLanzadaDiceTerminal() {
+        #expect(SessionText.stateLabel(.claudeExited, kind: .terminal) == "Terminal")
+        #expect(SessionText.activity(.claudeExited, now: now, kind: .terminal) == "Terminal")
+        // Sin abrir todavía, como cualquier sesión.
+        #expect(SessionText.stateLabel(.notStarted, kind: .terminal) == "Sin abrir")
+        #expect(SessionText.activity(.notStarted, now: now, kind: .terminal) == "Sin abrir")
+        // Nunca deja ver un estado de Claude Code.
+        #expect(SessionText.activity(.waiting(message: "x"), now: now, waitingSince: now.addingTimeInterval(-120),
+                                     kind: .terminal) == "Terminal")
+        #expect(SessionText.stateLabel(.idle(since: now), kind: .terminal) == "Terminal")
+    }
+
+    @Test func soloClaudeSigueElEstadoDeClaude() {
+        #expect(SessionKind.claude.followsClaudeStatus)
+        #expect(!SessionKind.terminal.followsClaudeStatus)
+    }
+
     @Test func resumenDelDiff() {
         #expect(SessionText.diffSummary(added: 65, deleted: 9, files: 3) == "+65 −9 · 3 ficheros")
         #expect(SessionText.diffSummary(added: 1, deleted: 1, files: 1) == "+1 −1 · 1 fichero")

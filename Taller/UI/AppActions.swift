@@ -43,9 +43,9 @@ struct AppActions {
     /// que cierre o cambie lo que el usuario no ve debe actuar entonces.
     private var windowIsVisible: Bool { window.mainWindowIsVisible }
 
-    /// Abre la hoja de argumentos de Claude Code de la sesión.
+    /// Abre la hoja de argumentos de Claude Code de la sesión. Una terminal no tiene.
     func editArguments(_ id: UUID) {
-        guard windowIsVisible else { return }
+        guard windowIsVisible, model.session(id)?.kind == .claude else { return }
         dismissOverlays()
         window.findOpen = false
         window.editingArguments = id
@@ -121,10 +121,20 @@ struct AppActions {
         }
     }
 
-    /// Abre una sesión nueva en la carpeta elegida en el buscador.
-    func openProject(_ url: URL) {
+    /// Abre una sesión nueva (Claude Code o terminal) en la carpeta elegida en el buscador.
+    func openProject(_ url: URL, kind: SessionKind = .claude) {
         window.newSessionOpen = false
-        model.openFolder(url)
+        model.openFolder(url, kind: kind)
+        window.focusedPane = .primary
+    }
+
+    /// "Abrir terminal aquí": terminal nueva en la carpeta (o worktree) de la sesión, anidada
+    /// bajo ella y con el teclado.
+    func openTerminal(nextTo id: UUID) {
+        guard windowIsVisible, model.openTerminal(nextTo: id) != nil else { return }
+        dismissOverlays()
+        window.findOpen = false
+        window.statsOpen = false
         window.focusedPane = .primary
     }
 
@@ -310,17 +320,20 @@ struct AppActions {
         model.sendPrompt(text, to: id)
     }
 
-    /// Abre la hoja para crear un worktree del repo de la sesión.
-    func newWorktree(from id: UUID) {
+    /// Abre la hoja para crear un worktree del repo de la sesión; en él se abrirá una sesión de
+    /// `kind`.
+    func newWorktree(from id: UUID, kind: SessionKind = .claude) {
         guard windowIsVisible else { return }
         dismissOverlays()
         window.findOpen = false
+        window.worktreeKind = kind
         window.worktreeSource = id
     }
 
-    /// Abre la hoja para retomar una conversación antigua de la carpeta de la sesión.
+    /// Abre la hoja para retomar una conversación antigua de la carpeta de la sesión. Una
+    /// terminal no tiene conversaciones.
     func resumeConversation(from id: UUID) {
-        guard windowIsVisible, model.session(id) != nil else { return }
+        guard windowIsVisible, model.session(id)?.kind == .claude else { return }
         dismissOverlays()
         window.findOpen = false
         window.resumeSource = id
