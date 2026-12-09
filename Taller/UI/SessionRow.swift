@@ -7,6 +7,8 @@ import TallerCore
 /// la cabecera de su proyecto, con el título alineado con el nombre del proyecto.
 struct SessionRow: View {
     let session: SessionModel
+    /// Título de la fila (`AppModel.rowTitles`), calculado una vez por la barra.
+    let rowTitle: String
     let shortcut: Int?
     let isSelected: Bool
     /// Está en el panel derecho de la pantalla dividida.
@@ -102,7 +104,7 @@ struct SessionRow: View {
 
     /// Línea 1: nombre propio, rama o carpeta; con el proyecto delante si hace falta.
     private var title: String {
-        let title = model.rowTitle(for: session.id)
+        let title = rowTitle
         return showsProject ? "\(model.projectName(for: session.id)) · \(title)" : title
     }
 
@@ -117,7 +119,7 @@ struct SessionRow: View {
     /// completos (la fila los corta a una línea).
     private var helpText: String {
         var lines: [String] = []
-        if model.rowTitle(for: session.id) != folder {
+        if rowTitle != folder {
             lines.append("Carpeta: \(folder)")
         }
         if let title = SessionText.topic(title: session.conversationTitle, lastPrompt: nil) {
@@ -261,7 +263,7 @@ struct SessionRow: View {
     }
 
     private func accessibilityText(detail: String) -> String {
-        var parts = [model.rowTitle(for: session.id), "proyecto \(model.projectName(for: session.id))"]
+        var parts = [rowTitle, "proyecto \(model.projectName(for: session.id))"]
         if let git = session.git {
             parts.append(git.isLinkedWorktree ? "worktree en la rama \(git.branch)" : "rama \(git.branch)")
             if git.files > 0 { parts.append("cambios sin commitear") }
@@ -316,7 +318,7 @@ private struct StatusIndicator: View {
     }
 }
 
-/// Anillo de "trabajando": da una vuelta por segundo; quieto con *Reducir movimiento*. El
+/// Anillo de "trabajando": da una vuelta por segundo (a ~10 fotogramas por segundo, que basta y cuesta poco); quieto con *Reducir movimiento*. El
 /// ángulo sale de la hora, así que no depende de animaciones que la barra pueda interrumpir.
 private struct WorkingRing: View {
     let size: CGFloat
@@ -326,7 +328,7 @@ private struct WorkingRing: View {
         if reduceMotion {
             ring(angle: .zero)
         } else {
-            TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
+            TimelineView(.animation(minimumInterval: 1.0 / 10)) { context in
                 let seconds = context.date.timeIntervalSinceReferenceDate
                 ring(angle: .degrees(seconds.truncatingRemainder(dividingBy: 1) * 360))
             }

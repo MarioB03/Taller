@@ -51,8 +51,9 @@ struct SidebarView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     let attention = model.attention
+                    let titles = model.rowTitles
                     if !attention.isEmpty {
-                        attentionGroup(attention)
+                        attentionGroup(attention, titles: titles)
                     }
                     // Mientras se resuelven las claves de proyecto del arranque no se pintan los
                     // proyectos: así ninguna sesión cambia de sección ante el usuario (spec §1).
@@ -61,7 +62,7 @@ struct SidebarView: View {
                         let waiting = Set(attention.map(\.id))
                         VStack(alignment: .leading, spacing: Self.projectSpacing) {
                             ForEach(sections, id: \.key) { section in
-                                projectSection(section, waiting: waiting)
+                                projectSection(section, waiting: waiting, titles: titles)
                             }
                         }
                     }
@@ -110,7 +111,7 @@ struct SidebarView: View {
     /// "Necesitan tu atención": arriba, con una barra naranja a la izquierda de sus filas
     /// (spec §6). No se reordena, pero sus filas se pueden llevar a la zona de terminales para
     /// dividir.
-    private func attentionGroup(_ items: [SessionModel]) -> some View {
+    private func attentionGroup(_ items: [SessionModel], titles: [UUID: String]) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
                 SidebarGroupLabel(title: "Necesitan tu atención")
@@ -127,7 +128,7 @@ struct SidebarView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(items) { session in
-                    draggableRow(sessionRow(session, marker: nil, showsProject: true), session: session)
+                    draggableRow(sessionRow(session, titles: titles, marker: nil, showsProject: true), session: session)
                 }
             }
             .padding(.leading, 6)
@@ -142,7 +143,7 @@ struct SidebarView: View {
 
     /// Un proyecto: su cabecera y, desplegado, sus sesiones salvo las que esperan respuesta
     /// (se ven arriba y dejan su hueco: conservan su número).
-    private func projectSection(_ section: ProjectSection, waiting: Set<UUID>) -> some View {
+    private func projectSection(_ section: ProjectSection, waiting: Set<UUID>, titles: [UUID: String]) -> some View {
         let items = section.collapsed ? [] : section.sessions
             .filter { !waiting.contains($0) }
             .compactMap(model.session)
@@ -151,7 +152,7 @@ struct SidebarView: View {
         return VStack(alignment: .leading, spacing: 2) {
             projectHeader(section)
             ForEach(items) { session in
-                reorderableRow(sessionRow(session, marker: marker), session: session)
+                reorderableRow(sessionRow(session, titles: titles, marker: marker), session: session)
             }
         }
         .opacity(window.draggingProject == section.key ? 0.4 : 1)
@@ -170,9 +171,10 @@ struct SidebarView: View {
         }
     }
 
-    private func sessionRow(_ session: SessionModel, marker: InsertionMarker?, showsProject: Bool = false) -> SessionRow {
+    private func sessionRow(_ session: SessionModel, titles: [UUID: String], marker: InsertionMarker?, showsProject: Bool = false) -> SessionRow {
         SessionRow(
             session: session,
+            rowTitle: titles[session.id] ?? session.displayName,
             shortcut: model.shortcutNumber(for: session.id),
             isSelected: session.id == model.selectedID,
             isSecondary: session.id == model.secondary?.id,

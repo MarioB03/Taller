@@ -144,16 +144,22 @@ final class AppModel {
     /// Color del avatar de la sesión: el de su proyecto.
     func colorIndex(for id: UUID) -> Int? { projectColor(projectKey(for: id)) }
 
-    /// Título de la fila de la sesión (spec §5): nombre propio, rama o carpeta, con " · 2" si se
-    /// repite dentro del proyecto.
-    func rowTitle(for id: UUID) -> String {
+    /// Títulos de fila de todas las sesiones (spec §5): nombre propio, rama o carpeta, con " · 2"
+    /// si se repite dentro del proyecto. La barra lo calcula una vez por pintado y se lo pasa a
+    /// las filas, en vez de recorrer el registro en cada una.
+    var rowTitles: [UUID: String] {
         _ = registryRevision
         let byID = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
         let items = registry.records.map { record in
             (id: record.id, projectKey: Self.projectKey(of: record), customName: record.customName,
              branch: byID[record.id]?.git?.branch, folder: (record.path as NSString).lastPathComponent)
         }
-        return ProjectLayout.rowTitles(items)[id] ?? session(id)?.displayName ?? ""
+        return ProjectLayout.rowTitles(items)
+    }
+
+    /// Título de la fila de una sesión. Para una sola; para pintar varias, `rowTitles`.
+    func rowTitle(for id: UUID) -> String {
+        rowTitles[id] ?? session(id)?.displayName ?? ""
     }
 
     /// Tras cambiar el orden de la barra sin que el usuario elija nada (llega la clave de un
@@ -531,8 +537,10 @@ final class AppModel {
     /// Termina la terminal, quita la sesión y persiste. No pide confirmación: ver `requestClose(_:)`.
     func close(_ id: UUID) {
         guard let s = session(id) else { return }
-        // Si la que se cierra está a la vista, el orden sin ocultas (la nueva seleccionada se verá);
-        // si está en un proyecto plegado, el orden completo, que sí la contiene.
+        // El orden en el que se busca la vecina que pasa a seleccionada: el numerado (sin las
+        // ocultas por el plegado) si la cerrada está a la vista; si no, el completo, que la contiene.
+        // La nueva selección puede ser una sesión oculta de un proyecto plegado (spec §3): se
+        // permite y la cabecera del proyecto la marca como seleccionada.
         let previousOrder = numberedOrder.contains(id) ? numberedOrder : order
         s.terminal?.onProcessExit = nil
         s.terminal?.onKeypress = nil

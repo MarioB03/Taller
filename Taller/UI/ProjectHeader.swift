@@ -126,6 +126,13 @@ struct ProjectHeader: View {
         ProjectColorMenu(model: model, key: section.key)
         Button(section.collapsed ? "Desplegar" : "Plegar", action: toggle)
         Divider()
+        // Lo mismo que el `+`, que solo se ve con el ratón encima: así llega el teclado y VoiceOver.
+        Button("Nueva sesión de Claude Code") { actions.newSession(inProject: section.key, kind: .claude) }
+        Button("Nueva terminal") { actions.newSession(inProject: section.key, kind: .terminal) }
+        if let main = mainSession, main.git != nil {
+            Button("Nuevo worktree…") { actions.newWorktree(from: main.id) }
+        }
+        Divider()
         Button("Abrir en Finder") {
             if let mainSession { actions.openInFinder(mainSession) }
         }

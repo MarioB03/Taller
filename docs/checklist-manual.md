@@ -243,9 +243,6 @@ Arrastrar proyectos y sesiones
 
 - [ ] Arrastrar una cabecera sobre otra del mismo bloque (fijados / resto) reordena proyectos con todas sus sesiones; entre bloques, no cambia nada.
 - [ ] Arrastrar una sesión sobre otra del mismo proyecto la reordena; sobre otro proyecto no se puede (sin línea de inserción) y los números ⌘1…⌘9 no cambian.
-
-Arrastrar sesiones
-
 - [ ] Al reordenar aparece una línea de inserción (con un punto al inicio) en el hueco exacto donde caerá la sesión: encima de la fila destino si sube, debajo si baja. Comprobarlo subiendo y bajando.
 - [ ] Sobre un destino no válido (otro proyecto o la misma fila) no hay línea.
 - [ ] La fila arrastrada queda atenuada mientras dura el arrastre.
