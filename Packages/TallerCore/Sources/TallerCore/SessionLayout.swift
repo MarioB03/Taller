@@ -1,5 +1,8 @@
 import Foundation
 
+/// Mitad de la zona de terminales donde se suelta una sesión para dividir.
+public enum PaneSide: Equatable, Sendable { case left, right }
+
 /// Decisiones puras de selección y agrupación de sesiones (sin AppKit ni estado).
 public enum SessionLayout {
     /// Sesión para el panel secundario: la primera en `waiting` distinta de la
@@ -14,6 +17,32 @@ public enum SessionLayout {
         }
         guard order.count > 1 else { return nil }
         return order[(i + 1) % order.count]
+    }
+
+    /// Paneles tras soltar `dragged` en `side` (spec §2). `order`: orden numerado de la barra.
+    /// `nil` si no hay otra sesión con la que dividir. La izquierda es siempre la principal.
+    public static func splitDrop(dragged: UUID, side: PaneSide, selected: UUID?, secondary current: UUID?,
+                                 isSplit: Bool, order: [UUID], waiting: Set<UUID>) -> (primary: UUID, secondary: UUID)? {
+        if isSplit, let left = selected, let right = current, left != right {
+            // Con pantalla dividida: sustituye a la de esa mitad, o se intercambian si ya estaba
+            // en la otra; en su misma mitad no cambia nada.
+            switch side {
+            case .left: return dragged == right ? (right, left) : (dragged, right)
+            case .right: return dragged == left ? (right, left) : (left, dragged)
+            }
+        }
+        // Sin dividir: la que estaba a la vista pasa a la otra mitad; si la soltada es esa misma,
+        // la otra la elige `secondary` (la primera en espera o la siguiente).
+        let other: UUID? = if let selected, selected != dragged {
+            selected
+        } else {
+            secondary(order: order, selected: dragged, waiting: waiting)
+        }
+        guard let other, other != dragged else { return nil }
+        switch side {
+        case .left: return (dragged, other)
+        case .right: return (other, dragged)
+        }
     }
 
     /// Secundaria tras cambiar la seleccionada a `newSelected`. Una sesión nunca está en

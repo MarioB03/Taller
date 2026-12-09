@@ -169,6 +169,58 @@ import Testing
         #expect(SidebarLayout.reorder(moving: b, onto: a, rows: rows) == [e, f, b, a])
     }
 
+    // MARK: insertionMarker
+
+    @Test func lineaArribaAlSubir() {
+        let rows = SidebarLayout.rows([entry(a, nil), entry(b, nil), entry(c, nil)], collapsed: [])
+        #expect(SidebarLayout.insertionMarker(moving: c, onto: a, rows: rows)
+                == InsertionMarker(anchor: a, edge: .top))
+    }
+
+    @Test func lineaAbajoAlBajar() {
+        let rows = SidebarLayout.rows([entry(a, nil), entry(b, nil), entry(c, nil)], collapsed: [])
+        #expect(SidebarLayout.insertionMarker(moving: a, onto: c, rows: rows)
+                == InsertionMarker(anchor: c, edge: .bottom))
+    }
+
+    @Test func lineaEnElLimiteDelGrupoAlMoverUnaMadre() {
+        let subiendo = SidebarLayout.rows([entry(a, "r1"), entry(c, "r1"), entry(b, "r2")], collapsed: [])
+        #expect(SidebarLayout.insertionMarker(moving: b, onto: c, rows: subiendo)
+                == InsertionMarker(anchor: a, edge: .top))
+
+        let bajando = SidebarLayout.rows([entry(b, "r2"), entry(a, "r1"), entry(c, "r1")], collapsed: [])
+        #expect(SidebarLayout.insertionMarker(moving: b, onto: a, rows: bajando)
+                == InsertionMarker(anchor: c, edge: .bottom))
+
+        // Grupo plegado: c está oculta, la línea va bajo la última fila visible (a).
+        let plegado = SidebarLayout.rows([entry(b, "r2"), entry(a, "r1"), entry(c, "r1")], collapsed: ["r1"])
+        #expect(SidebarLayout.insertionMarker(moving: b, onto: a, rows: plegado)
+                == InsertionMarker(anchor: a, edge: .bottom))
+    }
+
+    @Test func lineaEntreHermanasAlMoverUnaHija() {
+        let rows = SidebarLayout.rows([entry(a, "r1"), entry(c, "r1"), entry(d, "r1")], collapsed: [])
+        #expect(SidebarLayout.insertionMarker(moving: d, onto: c, rows: rows)
+                == InsertionMarker(anchor: c, edge: .top))
+        #expect(SidebarLayout.insertionMarker(moving: c, onto: d, rows: rows)
+                == InsertionMarker(anchor: d, edge: .bottom))
+    }
+
+    @Test func sinLineaDondeNoSeMueve() {
+        // Hija fuera de su grupo.
+        let grupo = SidebarLayout.rows([entry(a, "r1"), entry(c, "r1"), entry(b, "r2")], collapsed: [])
+        #expect(SidebarLayout.insertionMarker(moving: c, onto: b, rows: grupo) == nil)
+        // Otro bloque.
+        let bloques = SidebarLayout.rows([entry(a, nil, pinned: true), entry(b, nil)], collapsed: [])
+        #expect(SidebarLayout.insertionMarker(moving: a, onto: b, rows: bloques) == nil)
+        #expect(SidebarLayout.insertionMarker(moving: b, onto: a, rows: bloques) == nil)
+        // Misma fila, su propio grupo o una fila desconocida.
+        let mismo = SidebarLayout.rows([entry(a, "r1"), entry(c, "r1")], collapsed: [])
+        #expect(SidebarLayout.insertionMarker(moving: a, onto: a, rows: mismo) == nil)
+        #expect(SidebarLayout.insertionMarker(moving: a, onto: c, rows: mismo) == nil)
+        #expect(SidebarLayout.insertionMarker(moving: UUID(), onto: a, rows: mismo) == nil)
+    }
+
     // MARK: ordered
 
     @Test func ordenaComoLaBarraConOcultasIncluidas() {

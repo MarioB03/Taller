@@ -22,6 +22,45 @@ import Testing
         #expect(SessionLayout.nextWaiting(after: nil, order: [], waiting: [a]) == nil)
     }
 
+    // MARK: splitDrop
+
+    func drop(_ dragged: UUID, _ side: PaneSide, selected: UUID?, secondary: UUID? = nil,
+              isSplit: Bool = false, order: [UUID], waiting: Set<UUID> = []) -> [UUID]? {
+        SessionLayout.splitDrop(dragged: dragged, side: side, selected: selected, secondary: secondary,
+                                isSplit: isSplit, order: order, waiting: waiting)
+            .map { [$0.primary, $0.secondary] }
+    }
+
+    @Test func dividirSinPantallaDivididaConOtraSesion() {
+        #expect(drop(b, .right, selected: a, order: [a, b, c]) == [a, b])
+        #expect(drop(b, .left, selected: a, order: [a, b, c]) == [b, a])
+    }
+
+    @Test func dividirConLaQueYaSeVe() {
+        #expect(drop(a, .left, selected: a, order: [a, b, c], waiting: [c]) == [a, c])
+        #expect(drop(a, .right, selected: a, order: [a, b, c], waiting: [c]) == [c, a])
+    }
+
+    @Test func sustituirConPantallaDividida() {
+        #expect(drop(c, .right, selected: a, secondary: b, isSplit: true, order: [a, b, c]) == [a, c])
+        #expect(drop(c, .left, selected: a, secondary: b, isSplit: true, order: [a, b, c]) == [c, b])
+    }
+
+    @Test func intercambiarSiYaEstaEnLaOtraMitad() {
+        #expect(drop(b, .left, selected: a, secondary: b, isSplit: true, order: [a, b, c]) == [b, a])
+        #expect(drop(a, .right, selected: a, secondary: b, isSplit: true, order: [a, b, c]) == [b, a])
+    }
+
+    @Test func mismaMitadNoCambia() {
+        #expect(drop(a, .left, selected: a, secondary: b, isSplit: true, order: [a, b, c]) == [a, b])
+        #expect(drop(b, .right, selected: a, secondary: b, isSplit: true, order: [a, b, c]) == [a, b])
+    }
+
+    @Test func unaSolaSesionNoDivide() {
+        #expect(drop(a, .left, selected: a, order: [a]) == nil)
+        #expect(drop(a, .right, selected: nil, order: [a]) == nil)
+    }
+
     // MARK: secondary
 
     @Test func secundariaEsLaPrimeraEsperandoDistintaDeLaSeleccionada() {

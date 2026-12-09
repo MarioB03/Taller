@@ -25,6 +25,18 @@ public struct SidebarRow: Equatable, Sendable {
     public let isHidden: Bool     // hija de un grupo plegado
 }
 
+/// Línea de inserción al reordenar: la fila junto a la que se pinta y en qué borde.
+public struct InsertionMarker: Equatable, Sendable {
+    public enum Edge: Equatable, Sendable { case top, bottom }
+    public let anchor: UUID   // fila junto a la que se pinta la línea
+    public let edge: Edge
+
+    public init(anchor: UUID, edge: Edge) {
+        self.anchor = anchor
+        self.edge = edge
+    }
+}
+
 public enum SidebarLayout {
     /// Orden de la barra (spec, "Orden visible"): fijadas y luego el resto; dentro de cada bloque,
     /// cada sesión cuyo repo ya apareció va detrás de la primera de su repo y de sus hermanas
@@ -79,37 +91,71 @@ public enum SidebarLayout {
     /// Nuevo orden completo (todas las filas, ocultas incluidas) al soltar `moving` sobre `target`,
     /// listo para `SessionRegistry.reorder(to:)`. `nil` si no se permite (spec, "Arrastrar").
     public static func reorder(moving: UUID, onto target: UUID, rows: [SidebarRow]) -> [UUID]? {
+        guard let plan = dropPlan(moving: moving, onto: target, rows: rows) else { return nil }
+
+        if plan.movesChild {
+            // Una hija ocupa el sitio de `target` dentro de su grupo.
+            var result = rows.map(\.id)
+            result.remove(at: plan.from)
+            let targetIndex = result.firstIndex(of: target)!
+            result.insert(moving, at: plan.movesUp ? targetIndex : targetIndex + 1)
+            return result
+        }
+
+        // Cabeza o suelta: se mueve el grupo entero, antes del de `target` si sube, después si baja.
+        var reordered = plan.grouped.map { $0.map(\.id) }
+        let block = reordered.remove(at: plan.movingGroup)
+        let targetIndex = reordered.firstIndex(where: { $0.contains(target) })!
+        reordered.insert(block, at: plan.movesUp ? targetIndex : targetIndex + 1)
+        return reordered.flatMap { $0 }
+    }
+
+    /// Dónde pintar la línea al soltar `moving` sobre `target`. `nil` exactamente cuando
+    /// `reorder(moving:onto:rows:)` es `nil`. Sube → borde superior de la primera fila del destino
+    /// efectivo (el grupo de `target` si se mueve un grupo); baja → borde inferior de su última fila visible.
+    public static func insertionMarker(moving: UUID, onto target: UUID, rows: [SidebarRow]) -> InsertionMarker? {
+        guard let plan = dropPlan(moving: moving, onto: target, rows: rows) else { return nil }
+        if plan.movesChild {
+            return InsertionMarker(anchor: target, edge: plan.movesUp ? .top : .bottom)
+        }
+        // Al mover un grupo la línea va en el límite del grupo de `target`, no entre sus filas.
+        let group = plan.grouped[plan.targetGroup]
+        if plan.movesUp { return InsertionMarker(anchor: group[0].id, edge: .top) }
+        let last = group.last { !$0.isHidden } ?? group[0]
+        return InsertionMarker(anchor: last.id, edge: .bottom)
+    }
+
+    // MARK: Privado
+
+    /// Resolución común de `reorder` e `insertionMarker`: qué se mueve y hacia dónde.
+    private struct DropPlan {
+        let grouped: [[SidebarRow]]
+        let from: Int          // índice de `moving` en las filas
+        let to: Int            // índice de `target` en las filas
+        let movingGroup: Int
+        let targetGroup: Int
+        let movesChild: Bool   // una hija dentro de su grupo; si no, el grupo entero de `moving`
+        var movesUp: Bool { from > to }
+    }
+
+    /// `nil` si no se permite (spec, "Arrastrar"): misma fila, desconocida, otro bloque, una hija
+    /// fuera de su grupo o una cabeza sobre su propio grupo.
+    private static func dropPlan(moving: UUID, onto target: UUID, rows: [SidebarRow]) -> DropPlan? {
         guard moving != target,
               let from = rows.firstIndex(where: { $0.id == moving }),
               let to = rows.firstIndex(where: { $0.id == target }),
               rows[from].block == rows[to].block
         else { return nil }
-        let ids = rows.map(\.id)
-        let grouped = groups(rows).map { $0.map(\.id) }
-        guard let movingGroup = grouped.firstIndex(where: { $0.contains(moving) }),
-              let targetGroup = grouped.firstIndex(where: { $0.contains(target) })
+        let grouped = groups(rows)
+        guard let movingGroup = grouped.firstIndex(where: { $0.contains { $0.id == moving } }),
+              let targetGroup = grouped.firstIndex(where: { $0.contains { $0.id == target } })
         else { return nil }
-
-        if rows[from].isChild {
-            // Una hija solo se reordena dentro de su grupo: ocupa el sitio de `target`.
-            guard movingGroup == targetGroup else { return nil }
-            var result = ids
-            result.remove(at: from)
-            let targetIndex = result.firstIndex(of: target)!
-            result.insert(moving, at: from < to ? targetIndex + 1 : targetIndex)
-            return result
-        }
-
-        // Cabeza o suelta: se mueve el grupo entero, antes del de `target` si sube, después si baja.
-        guard movingGroup != targetGroup else { return nil }
-        var reordered = grouped
-        let block = reordered.remove(at: movingGroup)
-        let targetIndex = reordered.firstIndex(where: { $0.contains(target) })!
-        reordered.insert(block, at: movingGroup < targetGroup ? targetIndex + 1 : targetIndex)
-        return reordered.flatMap { $0 }
+        let movesChild = rows[from].isChild
+        // Una hija solo se reordena dentro de su grupo; una cabeza o suelta, solo fuera del suyo.
+        guard movesChild == (movingGroup == targetGroup) else { return nil }
+        return DropPlan(grouped: grouped, from: from, to: to, movingGroup: movingGroup,
+                        targetGroup: targetGroup, movesChild: movesChild)
     }
-
-    // MARK: Privado
 
     private static func blockRows(_ entries: [SidebarEntry], block: SidebarBlock,
                                   collapsed: Set<String>) -> [SidebarRow] {
