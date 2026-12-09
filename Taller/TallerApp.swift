@@ -62,7 +62,7 @@ private struct TallerCommands: Commands {
 
         // En el grupo de "Nuevo", antes de "Cerrar": así ⌘W cierra la sesión y no la ventana.
         CommandGroup(replacing: .newItem) {
-            Button("Nueva sesión…", action: actions.newSession)
+            Button("Nueva sesión…") { actions.newSession() }
                 .keyboardShortcut("n")
             // Cierra la sesión solo con la ventana principal delante; con otra ventana clave
             // (Ajustes) la cierra a ella. Con la principal oculta nunca cierra una sesión.

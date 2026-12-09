@@ -280,7 +280,7 @@ struct SidebarView: View {
 
     private var footer: some View {
         HStack(spacing: 8) {
-            Button(action: actions.newSession) {
+            Button { actions.newSession() } label: {
                 HStack(spacing: 7) {
                     Image(systemName: "plus")
                         .font(.system(size: 12, weight: .medium))

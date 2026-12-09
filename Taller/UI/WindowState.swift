@@ -12,8 +12,13 @@ final class WindowState {
     /// Panel de cambios (⌘⇧D) a la derecha, con la sesión con foco.
     var changesOpen = false
     @ObservationIgnored let changes = ChangesModel()
-    /// Buscador de ⌘N abierto.
-    var newSessionOpen = false
+    /// Buscador de ⌘N abierto. Al cerrarse, el selector vuelve a Claude Code: no se recuerda.
+    var newSessionOpen = false {
+        didSet { if !newSessionOpen { newSessionKind = .claude } }
+    }
+    /// Qué abre el buscador de ⌘N: Claude Code o una terminal. Lo pone `AppActions.newSession(kind:)`
+    /// al abrirlo.
+    var newSessionKind: SessionKind = .claude
     /// Hoja de atajos (⌘/) abierta.
     var shortcutsOpen = false
     /// Estadísticas (⌘⇧U) en lugar de las terminales. Siguen vivas debajo, sin teclado.

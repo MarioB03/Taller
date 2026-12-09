@@ -108,8 +108,9 @@ struct AppActions {
     }
 
     /// ⌘N: abre el buscador de carpetas (recientes y la carpeta de proyectos de Ajustes). Con la ventana cerrada, la
-    /// muestra y lo abre en la siguiente vuelta del bucle, cuando ya es la ventana clave.
-    func newSession() {
+    /// muestra y lo abre en la siguiente vuelta del bucle, cuando ya es la ventana clave. El
+    /// selector del buscador empieza en `kind` ("Nueva terminal…" lo abre con Terminal).
+    func newSession(kind: SessionKind = .claude) {
         window.paletteOpen = false
         window.shortcutsOpen = false
         window.findOpen = false
@@ -117,7 +118,10 @@ struct AppActions {
         // En la siguiente vuelta: con la ventana ya clave y ⌘K (y su monitor de teclado) cerrado.
         let window = window
         DispatchQueue.main.async {
-            MainActor.assumeIsolated { window.newSessionOpen = true }
+            MainActor.assumeIsolated {
+                window.newSessionKind = kind
+                window.newSessionOpen = true
+            }
         }
     }
 
@@ -139,15 +143,15 @@ struct AppActions {
     }
 
     /// "Otra carpeta…": el panel del Finder, en la siguiente vuelta del bucle, cuando el buscador
-    /// ya se ha cerrado y quitado su monitor de teclado.
-    func openOtherFolder() {
+    /// ya se ha cerrado y quitado su monitor de teclado. La carpeta se abre como `kind`.
+    func openOtherFolder(kind: SessionKind = .claude) {
         window.newSessionOpen = false
         DispatchQueue.main.async {
-            MainActor.assumeIsolated { runOpenPanel() }
+            MainActor.assumeIsolated { runOpenPanel(kind: kind) }
         }
     }
 
-    private func runOpenPanel() {
+    private func runOpenPanel(kind: SessionKind) {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
@@ -157,7 +161,7 @@ struct AppActions {
         panel.directoryURL = ProjectFolders.root()
         guard panel.runModal() == .OK, let url = panel.url else { return }
         showWindowIfHidden()
-        model.openFolder(url)
+        model.openFolder(url, kind: kind)
         window.focusedPane = .primary
     }
 

@@ -15,10 +15,12 @@ struct CommandPalette: View {
     @FocusState private var fieldFocused: Bool
 
     private static let newSessionTitle = "Nueva sesión…"
+    private static let newTerminalTitle = "Nueva terminal…"
 
     private enum Entry: Identifiable {
         case session(SessionModel)
         case newSession
+        case newTerminal
         case split
         case worktree
         case resume
@@ -30,6 +32,7 @@ struct CommandPalette: View {
             switch self {
             case .session(let s): s.id.uuidString
             case .newSession: "nueva-sesion"
+            case .newTerminal: "nueva-terminal"
             case .split: "dividir"
             case .worktree: "worktree"
             case .resume: "retomar"
@@ -81,6 +84,7 @@ struct CommandPalette: View {
     private var actionEntries: [Entry] {
         var result: [Entry] = []
         if PaletteSearch.matches(query, fields: [Self.newSessionTitle]) { result.append(.newSession) }
+        if PaletteSearch.matches(query, fields: [Self.newTerminalTitle, "shell"]) { result.append(.newTerminal) }
         // Sin acción de dividir con una sola sesión; ya dividida, "Quitar pantalla dividida".
         if let title = model.splitActionTitle, PaletteSearch.matches(query, fields: [title]) { result.append(.split) }
         if actions.focused?.git != nil, PaletteSearch.matches(query, fields: [Self.worktreeTitle, "worktree"]) {
@@ -275,6 +279,8 @@ struct CommandPalette: View {
                 .frame(width: 28, alignment: .trailing)
         case .newSession:
             actionRow(Self.newSessionTitle, shortcut: "⌘N")
+        case .newTerminal:
+            actionRow(Self.newTerminalTitle, shortcut: "")
         case .split:
             actionRow(model.splitActionTitle ?? "", shortcut: "⌘D")
         case .worktree:
@@ -345,6 +351,7 @@ struct CommandPalette: View {
         switch entry {
         case .session(let s): actions.select(s.id)
         case .newSession: actions.newSession()
+        case .newTerminal: actions.newSession(kind: .terminal)
         case .split: actions.toggleSplit()
         case .worktree:
             if let id = actions.focusedID { actions.newWorktree(from: id) }

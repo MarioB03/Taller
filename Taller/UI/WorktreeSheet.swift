@@ -4,6 +4,8 @@ import TallerCore
 /// Hoja para crear un worktree del repo de la sesión y abrir en él una sesión nueva.
 struct WorktreeSheet: View {
     let session: SessionModel
+    /// Qué se abre en el worktree: Claude Code o una terminal.
+    var kind: SessionKind = .claude
     /// Crea el worktree; devuelve el error que mostrar o `nil` si fue bien.
     let onCreate: (String) async -> String?
 
@@ -23,7 +25,7 @@ struct WorktreeSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Nueva sesión en un worktree de \(session.displayName)")
                 .font(.headline)
-            Text("Otra copia de trabajo del mismo repo, en su propia rama, para tener otra sesión de Claude Code en paralelo sin pisarse. Si la rama no existe, ni en local ni en el remoto, se crea desde la actual (\(session.git?.branch ?? "HEAD")).")
+            Text("Otra copia de trabajo del mismo repo, en su propia rama, para tener \(kind == .terminal ? "una terminal" : "otra sesión de Claude Code") en paralelo sin pisarse. Si la rama no existe, ni en local ni en el remoto, se crea desde la actual (\(session.git?.branch ?? "HEAD")).")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

@@ -434,13 +434,17 @@ struct PaneArea: View {
                 }
                 .frame(width: 380)
             }
-            Button(action: actions.newSession) {
-                HStack(spacing: 8) {
-                    Text("Nueva sesión…")
-                    Text("⌘N")
-                        .font(Theme.mono(11))
-                        .foregroundStyle(Theme.secondaryText)
+            HStack(spacing: 10) {
+                Button { actions.newSession() } label: {
+                    HStack(spacing: 8) {
+                        Text("Nueva sesión de Claude…")
+                        Text("⌘N")
+                            .font(Theme.mono(11))
+                            .foregroundStyle(Theme.secondaryText)
+                    }
                 }
+                // Abre el mismo buscador con el selector en Terminal.
+                Button("Nueva terminal…") { actions.newSession(kind: .terminal) }
             }
             .controlSize(.large)
             Button(action: actions.toggleShortcuts) {
