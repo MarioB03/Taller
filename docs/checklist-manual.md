@@ -246,7 +246,6 @@ Arrastrar sesiones
 - [ ] Arrastrar una sesión desde *Necesitan tu atención* al centro la divide igual; reordenar desde ahí sigue sin ser posible.
 - [ ] Con Estadísticas abiertas, soltar en una mitad cierra Estadísticas y deja la pantalla dividida.
 - [ ] Con el panel de cambios superpuesto (ventana estrecha), la capa de dividir lo cubre y se puede soltar en la mitad derecha.
-- [ ] Arrastrar una sesión desde otra ventana de Taller la mueve sin mostrar la línea (comportamiento aceptado).
 - [ ] Después de arrastrar sesiones, arrastrar un fichero de Finder o una imagen a la terminal sigue pegando su ruta como antes (la capa no aparece ni interfiere).
 
 Color

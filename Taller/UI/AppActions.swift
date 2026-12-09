@@ -179,6 +179,8 @@ struct AppActions {
         window.focusedPane = side == .left ? .primary : .secondary
         window.statsOpen = false
         dismissOverlays()
+        // Como al cambiar de sesión: el foco va a la mitad soltada, no a la búsqueda.
+        window.findOpen = false
         return true
     }
 

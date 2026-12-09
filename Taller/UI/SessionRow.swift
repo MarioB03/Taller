@@ -69,6 +69,9 @@ struct SessionRow: View {
         .onHover { hovering = $0 }
         .opacity(isDragged ? 0.4 : 1)
         .padding(.leading, indent)
+        // La fila con línea de inserción va por encima de las vecinas: la línea sobresale
+        // hacia la siguiente y, si no, quedaría tapada por su fondo.
+        .zIndex(insertion != nil ? 1 : 0)
         // En un overlay para no cambiar la altura de la fila; centrada en el hueco entre filas.
         .overlay(alignment: insertion == .bottom ? .bottom : .top) {
             if let insertion {

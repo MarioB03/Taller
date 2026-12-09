@@ -132,7 +132,7 @@ struct SidebarView: View {
                     isSelected: session.id == model.selectedID,
                     isSecondary: session.id == model.secondary?.id,
                     insertion: marker?.anchor == session.id ? marker?.edge : nil,
-                    isDragged: dimmed.contains(session.id),
+                    isDragged: dimmed.contains(session.id) || window.draggingSession == session.id,
                     actions: actions
                 )
                 if reorderable {

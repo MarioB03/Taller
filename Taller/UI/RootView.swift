@@ -100,9 +100,11 @@ struct RootView: View {
                         let width = panelSession != nil && beside
                             ? proxy.size.width - ChangesPanel.width - 1
                             : proxy.size.width
+                        // Por layout (no offset) para que el área de soltar y lo que se ve coincidan.
                         SplitDropOverlay(session: dragged, actions: actions)
                             .frame(width: max(0, width), height: max(0, proxy.size.height - Theme.toolbarHeight - 1))
-                            .offset(y: Theme.toolbarHeight + 1)
+                            .padding(.top, Theme.toolbarHeight + 1)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     }
                 }
             }

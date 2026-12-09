@@ -56,6 +56,31 @@ import Testing
         #expect(drop(b, .right, selected: a, secondary: b, isSplit: true, order: [a, b, c]) == [a, b])
     }
 
+    @Test func divididaConSeleccionadaIgualASecundariaSeTrataComoSinDividir() {
+        let r = drop(c, .right, selected: a, secondary: a, isSplit: true, order: [a, b, c])
+        #expect(r == [a, c])
+        #expect(r?[0] != r?[1])
+    }
+
+    @Test func divididaSinSecundariaSeTrataComoSinDividir() {
+        let r = drop(c, .left, selected: a, secondary: nil, isSplit: true, order: [a, b, c])
+        #expect(r == [c, a])
+        #expect(r?[0] != r?[1])
+    }
+
+    @Test func soltadaQueNoEstaEnElOrdenNuncaRepiteIdEnLosPaneles() {
+        let fuera = UUID()
+        for side in [PaneSide.left, .right] {
+            for r in [
+                drop(fuera, side, selected: a, order: [a, b]),
+                drop(fuera, side, selected: a, secondary: b, isSplit: true, order: [a, b]),
+                drop(fuera, side, selected: nil, order: [a, b]),
+            ] {
+                if let r { #expect(r[0] != r[1]) }
+            }
+        }
+    }
+
     @Test func unaSolaSesionNoDivide() {
         #expect(drop(a, .left, selected: a, order: [a]) == nil)
         #expect(drop(a, .right, selected: nil, order: [a]) == nil)
