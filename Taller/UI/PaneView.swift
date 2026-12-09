@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import TallerCore
 
@@ -25,16 +26,21 @@ struct PaneArea: View {
     }
 
     /// Último tamaño de la zona fuera de un gesto de la barra lateral (arrastrar su borde o
-    /// plegarla). Mientras dura el gesto se sigue usando este: así la PTY no cambia de filas y
-    /// columnas en cada fotograma, solo una vez al terminar.
+    /// plegarla) o de la línea entre paneles. Mientras dura el gesto se sigue usando este: así la
+    /// PTY no cambia de filas y columnas en cada fotograma, solo una vez al terminar.
     @State private var settledSize: CGSize = .zero
+    /// Reparto entre paneles fuera de un arrastre de la línea que los separa (mismo motivo).
+    @State private var settledFraction: Double = 0.5
+
+    private var resizing: Bool { window.sidebarResizing || window.splitResizing }
 
     var body: some View {
         GeometryReader { proxy in
             // Sin sesiones no hay PTY que proteger.
-            let frozen = window.sidebarResizing && !model.sessions.isEmpty && settledSize != .zero
+            let frozen = resizing && !model.sessions.isEmpty && settledSize != .zero
             let size = frozen ? settledSize : proxy.size
-            let layout = Layout(size: size, isSplit: model.secondary != nil)
+            let fraction = window.splitResizing ? settledFraction : window.splitFraction
+            let layout = Layout(size: size, isSplit: model.secondary != nil, fraction: fraction)
             ZStack(alignment: .topLeading) {
                 Theme.background
 
@@ -72,6 +78,18 @@ struct PaneArea: View {
                         }
                     }
 
+                    if layout.secondary != nil {
+                        // Con el reparto en vivo: durante el arrastre la línea sigue al ratón
+                        // aunque los paneles conserven el ancho de antes.
+                        let left = SessionLayout.splitWidths(
+                            total: size.width, fraction: window.splitFraction, minimum: WindowState.splitMinimumWidth
+                        ).left
+                        SplitResizeHandle(window: window, total: size.width)
+                            .frame(width: Theme.sidebarHandleWidth, height: size.height)
+                            .position(x: left + 0.5, y: size.height / 2)
+                            .zIndex(3.5)
+                    }
+
                     if window.findOpen, let pane = panes(layout).first(where: \.isFocused),
                        let target = findTarget(pane) {
                         FindBar(terminal: target.terminal, window: window, onClose: actions.closeFind)
@@ -91,10 +109,16 @@ struct PaneArea: View {
             // por la derecha se recorta; si ha crecido, el hueco es fondo.
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             .onChange(of: proxy.size, initial: true) { _, newSize in
-                if !window.sidebarResizing { settledSize = newSize }
+                if !resizing { settledSize = newSize }
             }
-            .onChange(of: window.sidebarResizing) { _, resizing in
-                if !resizing { settledSize = proxy.size }
+            .onChange(of: resizing) { _, resizing in
+                if !resizing {
+                    settledSize = proxy.size
+                    settledFraction = window.splitFraction
+                }
+            }
+            .onChange(of: window.splitFraction, initial: true) { _, newFraction in
+                if !window.splitResizing { settledFraction = newFraction }
             }
         }
         .background(Theme.background)
@@ -111,11 +135,13 @@ struct PaneArea: View {
         let secondary: CGRect?
         let hasHeaders: Bool
 
-        init(size: CGSize, isSplit: Bool) {
+        init(size: CGSize, isSplit: Bool, fraction: Double) {
             if isSplit {
-                let width = (size.width - 1) / 2
-                primary = CGRect(x: 0, y: 0, width: width, height: size.height)
-                secondary = CGRect(x: width + 1, y: 0, width: size.width - width - 1, height: size.height)
+                let widths = SessionLayout.splitWidths(
+                    total: size.width, fraction: fraction, minimum: WindowState.splitMinimumWidth
+                )
+                primary = CGRect(x: 0, y: 0, width: widths.left, height: size.height)
+                secondary = CGRect(x: widths.left + 1, y: 0, width: widths.right, height: size.height)
             } else {
                 primary = CGRect(origin: .zero, size: size)
                 secondary = nil
@@ -321,12 +347,11 @@ struct PaneArea: View {
     @ViewBuilder
     private func paneChrome(_ pane: Pane) -> some View {
         ZStack(alignment: .topLeading) {
-            if pane.id == .secondary {
-                Rectangle().fill(Theme.border).frame(width: 1)
-                    .offset(x: -1)
-            }
+            // La línea entre paneles la pinta `SplitResizeHandle`.
             if pane.showsHeader {
-                PaneHeader(session: pane.session, colorIndex: model.colorIndex(for: pane.session.id))
+                PaneHeader(session: pane.session, colorIndex: model.colorIndex(for: pane.session.id)) {
+                    actions.closePane(pane.id)
+                }
                     .frame(height: Theme.paneHeaderHeight)
                     .contentShape(Rectangle())
                     .onTapGesture { actions.focus(pane.id) }
@@ -467,34 +492,121 @@ private struct PaneHeader: View {
     let session: SessionModel
     /// Color elegido para el avatar; `nil` es el automático.
     var colorIndex: Int? = nil
+    /// Quita este panel de la pantalla dividida (la sesión sigue abierta).
+    let onClose: () -> Void
+
+    @State private var hovering = false
+
+    private static let closeTitle = "Quitar de la pantalla dividida"
 
     var body: some View {
         let style = Theme.style(for: session.status)
         HStack(spacing: 8) {
-            StatusDot(color: style.dot)
-            RepoAvatarView(name: session.displayName, size: 14, colorIndex: colorIndex)
-            Text(session.displayName)
-                .font(Theme.chrome(12, .medium))
-                .lineLimit(1)
-            if let branch = session.git?.branch {
-                Text(branch)
-                    .font(Theme.mono(11))
-                    .foregroundStyle(Theme.tertiaryText)
+            HStack(spacing: 8) {
+                StatusDot(color: style.dot)
+                RepoAvatarView(name: session.displayName, size: 14, colorIndex: colorIndex)
+                Text(session.displayName)
+                    .font(Theme.chrome(12, .medium))
                     .lineLimit(1)
-                    .truncationMode(.middle)
+                if let branch = session.git?.branch {
+                    Text(branch)
+                        .font(Theme.mono(11))
+                        .foregroundStyle(Theme.tertiaryText)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Spacer(minLength: 8)
+                Text(SessionText.stateLabel(session.status))
+                    .font(Theme.chrome(12))
+                    .foregroundStyle(style.pillForeground)
+                    .lineLimit(1)
             }
-            Spacer(minLength: 8)
-            Text(SessionText.stateLabel(session.status))
-                .font(Theme.chrome(12))
-                .foregroundStyle(style.pillForeground)
-                .lineLimit(1)
+            // El × solo se ve al pasar el ratón; con VoiceOver la acción está siempre en la cabecera.
+            .accessibilityElement(children: .combine)
+            .accessibilityAction(named: Self.closeTitle, onClose)
+
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(Theme.mutedText)
+                    .frame(width: 18, height: 18)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .opacity(hovering ? 1 : 0)
+            .help(Self.closeTitle)
+            .accessibilityLabel(Self.closeTitle)
         }
-        .padding(.horizontal, 16)
+        .padding(.leading, 16)
+        .padding(.trailing, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .bottom) {
             Rectangle().fill(Theme.paneHeaderBorder).frame(height: 1)
         }
-        .accessibilityElement(children: .combine)
+        .onHover { hovering = $0 }
+    }
+}
+
+/// Línea entre los dos paneles: se arrastra para repartir el ancho y con doble clic vuelve a
+/// mitad y mitad. Mientras se arrastra, `splitResizing` congela las terminales (`PaneArea`): la
+/// línea sigue al ratón y las PTY se ajustan una vez, al soltar.
+private struct SplitResizeHandle: View {
+    let window: WindowState
+    /// Ancho de la zona de paneles (incluye el separador de 1 pt).
+    let total: CGFloat
+
+    @State private var hovering = false
+    /// Ancho del panel izquierdo al empezar el arrastre; `nil` si no se está arrastrando.
+    @State private var dragStartLeft: CGFloat?
+
+    /// Cursor de redimensionar: al pasar por encima y durante todo el arrastre (aunque el ratón
+    /// se salga del asa al topar con el mínimo).
+    private var showsResizeCursor: Bool { hovering || dragStartLeft != nil }
+
+    var body: some View {
+        ZStack {
+            Rectangle()
+                .fill(dragStartLeft != nil ? Theme.accent : Theme.border)
+                .frame(width: 1)
+            Color.clear
+                .frame(width: Theme.sidebarHandleWidth)
+                .contentShape(Rectangle())
+        }
+        .frame(maxHeight: .infinity)
+        .onHover { hovering = $0 }
+        .onChange(of: showsResizeCursor) { _, shows in
+            if shows { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+        }
+        .onDisappear {
+            if showsResizeCursor { NSCursor.pop() }
+            if dragStartLeft != nil { window.splitResizing = false }
+        }
+        .onTapGesture(count: 2) {
+            window.splitFraction = 0.5
+        }
+        .gesture(
+            DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .onChanged { value in
+                    let available = max(0, total - 1)
+                    let minimum = WindowState.splitMinimumWidth
+                    // Sin sitio para los dos mínimos el reparto es fijo (mitad y mitad).
+                    guard available >= 2 * minimum else { return }
+                    let start = dragStartLeft ?? SessionLayout.splitWidths(
+                        total: total, fraction: window.splitFraction, minimum: minimum
+                    ).left
+                    if dragStartLeft == nil {
+                        dragStartLeft = start
+                        window.splitResizing = true
+                    }
+                    let left = min(max(start + value.translation.width, minimum), available - minimum)
+                    window.splitFraction = Double(left / available)
+                }
+                .onEnded { _ in
+                    dragStartLeft = nil
+                    window.splitResizing = false
+                }
+        )
+        .accessibilityHidden(true)
     }
 }
 

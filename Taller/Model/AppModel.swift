@@ -352,6 +352,20 @@ final class AppModel {
         setSplit(!isSplit)
     }
 
+    /// Quita un panel de la pantalla dividida (× de su cabecera); la sesión sigue abierta. Si se
+    /// quita el principal, la secundaria pasa a ser la seleccionada.
+    func closePane(_ pane: WindowState.Pane) {
+        guard isSplit else { return }
+        if pane == .primary, let secondaryID, session(secondaryID) != nil {
+            selectedID = secondaryID
+            refreshGit(secondaryID)
+        }
+        isSplit = false
+        secondaryID = nil
+        registry.isSplit = false
+        save()
+    }
+
     /// Pantalla dividida que propone soltar `dragged` en la mitad `side` de la zona de
     /// terminales (`nil` si no hay con qué dividir). Ver `SessionLayout.splitDrop`.
     func splitDrop(_ dragged: UUID, side: PaneSide) -> (primary: UUID, secondary: UUID)? {

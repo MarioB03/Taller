@@ -160,6 +160,15 @@ struct AppActions {
         if !model.isSplit { window.focusedPane = .primary }
     }
 
+    /// × de la cabecera de un panel: lo quita de la pantalla dividida y el otro queda a pantalla
+    /// completa, con el foco.
+    func closePane(_ pane: WindowState.Pane) {
+        // La barra de búsqueda solo sigue si su panel (el principal) se queda igual.
+        if pane == .primary || window.focusedPane == .secondary { window.findOpen = false }
+        model.closePane(pane)
+        window.focusedPane = .primary
+    }
+
     /// Sesión que se arrastra desde la barra, si hay con qué dividir: mientras tanto se pinta la
     /// capa para soltarla en una mitad. Solo existe durante ese arrastre, así que arrastrar
     /// ficheros o imágenes sigue llegando a la terminal.
