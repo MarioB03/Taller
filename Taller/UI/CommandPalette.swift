@@ -69,7 +69,7 @@ struct CommandPalette: View {
     }
 
     private var sessionEntries: [Entry] {
-        model.sessions
+        model.orderedSessions
             .filter { s in
                 PaletteSearch.matches(query, fields: [
                     s.displayName, s.git?.branch ?? "", SessionText.stateLabel(s.status),

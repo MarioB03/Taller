@@ -16,10 +16,14 @@ final class AppModel {
     /// Motivo técnico cuando `liveStatusAvailable` es `false`.
     private(set) var liveStatusIssue: String?
 
-    /// Sesiones en "esperando tu respuesta", en el orden de la lista.
-    var attention: [SessionModel] { SessionLayout.partition(sessions) { $0.status }.attention }
-    /// El resto de sesiones, en el orden de la lista.
-    var others: [SessionModel] { SessionLayout.partition(sessions) { $0.status }.others }
+    /// Sesiones en el orden de la barra (`sidebarRows`, ocultas incluidas). De él salen
+    /// "Necesitan tu atención", ⌘K y el menú de la barra de menús.
+    var orderedSessions: [SessionModel] { SidebarLayout.ordered(sessions, rows: sidebarRows, id: \.id) }
+
+    /// Sesiones en "esperando tu respuesta", en el orden de la barra.
+    var attention: [SessionModel] { SessionLayout.partition(orderedSessions) { $0.status }.attention }
+    /// El resto de sesiones, en el orden de la barra.
+    var others: [SessionModel] { SessionLayout.partition(orderedSessions) { $0.status }.others }
 
     var selected: SessionModel? { selectedID.flatMap(session) }
     var secondary: SessionModel? { isSplit ? secondaryID.flatMap(session) : nil }

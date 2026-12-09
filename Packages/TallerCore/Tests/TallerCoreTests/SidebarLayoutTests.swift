@@ -168,4 +168,22 @@ import Testing
             collapsed: [])
         #expect(SidebarLayout.reorder(moving: b, onto: a, rows: rows) == [e, f, b, a])
     }
+
+    // MARK: ordered
+
+    @Test func ordenaComoLaBarraConOcultasIncluidas() {
+        // Registro [A(r1), B(r2), C(r1)] → barra A, C, B; C oculta con r1 plegado.
+        let rows = SidebarLayout.rows([entry(a, "r1"), entry(b, "r2"), entry(c, "r1")], collapsed: ["r1"])
+        #expect(SidebarLayout.ordered([a, b, c], rows: rows, id: { $0 }) == [a, c, b])
+    }
+
+    @Test func ordenaFijadasPrimero() {
+        let rows = SidebarLayout.rows([entry(a, nil), entry(b, nil, pinned: true)], collapsed: [])
+        #expect(SidebarLayout.ordered([a, b], rows: rows, id: { $0 }) == [b, a])
+    }
+
+    @Test func sinFilaVanAlFinalEnSuOrden() {
+        let rows = SidebarLayout.rows([entry(b, nil), entry(a, nil)], collapsed: [])
+        #expect(SidebarLayout.ordered([d, a, c, b], rows: rows, id: { $0 }) == [b, a, d, c])
+    }
 }

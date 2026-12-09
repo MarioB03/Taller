@@ -40,6 +40,20 @@ public enum SidebarLayout {
         rows.filter { !$0.isHidden }.map(\.id)
     }
 
+    /// `items` en el orden de `rows` (el completo, ocultas incluidas): el de "Necesitan tu
+    /// atención", ⌘K y el menú de la barra de menús. Los que no tienen fila van al final, en su
+    /// orden de entrada.
+    public static func ordered<T>(_ items: [T], rows: [SidebarRow], id: (T) -> UUID) -> [T] {
+        let position = Dictionary(rows.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return items.enumerated()
+            .sorted { lhs, rhs in
+                let l = position[id(lhs.element)] ?? rows.count + lhs.offset
+                let r = position[id(rhs.element)] ?? rows.count + rhs.offset
+                return l < r
+            }
+            .map(\.element)
+    }
+
     /// Lo que pinta un bloque: sin ocultas ni en espera. Si la cabeza de un grupo está en espera,
     /// la primera hija que quede pasa a cabeza (isChild false, childCount = hijas restantes;
     /// si quedan 0, sin groupKey).
