@@ -202,6 +202,7 @@ Plegado y ancho
 - [ ] Doble clic en el borde vuelve al ancho por defecto; ⌃⌘S sobre una barra ya plegada la despliega con el ancho que tenía.
 - [ ] El borde de 6 pt admite a la vez el arrastre y el doble clic: arrastrar no dispara el doble clic y un doble clic rápido no mueve el ancho.
 - [ ] El ancho elegido y el estado plegado se conservan al cerrar y volver a abrir Taller.
+- [ ] Con la barra plegada y sin ninguna sesión abierta, el botón de la barra lateral (`sidebar.left`) sigue en la barra superior y la despliega.
 
 Anidado, fijadas y números
 
@@ -213,6 +214,17 @@ Anidado, fijadas y números
 - [ ] Plegar un grupo con una hija seleccionada: la selección pasa a la madre y la terminal con foco no queda oculta.
 - [ ] El triángulo de plegar es fácil de acertar con el ratón (la zona de clic es mayor que el dibujo) y un clic en él no selecciona la fila.
 - [ ] Tras fijar o cambiar el color de una sesión, el menú *Sesión* de la barra de menús ya refleja el cambio sin tener que reabrir la app.
+- [ ] Clic derecho en la cabeza de un grupo › *Plegar grupo* / *Desplegar grupo* hace lo mismo que el triángulo; en una hija o en una sesión suelta no aparece. Con VoiceOver, la acción *Plegar grupo* de la fila también pliega.
+- [ ] Los grupos plegados siguen plegados al cerrar y volver a abrir Taller.
+- [ ] Ir a una hija oculta (por ⌘K, el aviso, el menú de la barra de menús o ⌘⇧A) despliega su grupo y la deja seleccionada a la vista.
+- [ ] Con tres sesiones de dos repos esperando (registro A y C del mismo repo, B de otro), *Necesitan tu atención*, ⌘K y el menú de la barra de menús las listan en el orden de la barra (A, C, B), y ⌘⇧A desde A va a C.
+
+Arrastrar
+
+- [ ] Arrastrar una madre mueve el grupo entero (madre e hijas) dentro de su bloque.
+- [ ] Arrastrar una hija la reordena dentro de su grupo; si queda la primera, pasa a madre y la anterior madre a hija.
+- [ ] Con la madre en espera, arrastrar la cabeza provisional (la primera hija) mueve el grupo entero.
+- [ ] Soltar entre *Fijadas* y *Sesiones*, o una hija fuera de su grupo, no cambia nada (ni el orden ni los números ⌘1…⌘9).
 
 Color
 
@@ -223,6 +235,8 @@ Color
 Atajos y pantalla vacía
 
 - [ ] ⌘/ abre la hoja de atajos con todos los atajos agrupados y se cierra con Esc o al volver a pulsar ⌘/.
+- [ ] ⌘/ (⇧⌘7 en teclado español) abre la hoja de atajos.
+- [ ] ⌘K › *Atajos de teclado* abre la misma hoja; en la pantalla vacía, el enlace *Ver atajos ⌘/* también.
 - [ ] Sin ninguna sesión y sin carpetas recientes, la pantalla vacía muestra solo la invitación a abrir una carpeta, sin lista.
 - [ ] Sin ninguna sesión y con carpetas recientes, la pantalla vacía las lista; un clic en una abre sesión en esa carpeta.
 
