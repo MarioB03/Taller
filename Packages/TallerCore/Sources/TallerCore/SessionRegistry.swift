@@ -75,8 +75,8 @@ public struct SessionRegistry: Codable, Equatable, Sendable {
 
     /// Añade siempre una sesión nueva, aunque ya haya otra de la misma carpeta.
     @discardableResult
-    public mutating func addNew(path: String) -> SessionRecord {
-        let record = SessionRecord(path: Self.normalize(path))
+    public mutating func addNew(path: String, kind: SessionKind = .claude) -> SessionRecord {
+        let record = SessionRecord(path: Self.normalize(path), kind: kind)
         records.append(record)
         return record
     }

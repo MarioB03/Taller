@@ -1,5 +1,8 @@
 import Foundation
 
+/// Qué arranca una sesión: Claude Code o solo una terminal (la shell del usuario).
+public enum SessionKind: String, Codable, Sendable { case claude, terminal }
+
 /// Una sesión persistida: una carpeta de repo y el estado de Claude en ella.
 public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
     public let id: UUID
@@ -18,6 +21,8 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
     /// Sesión desde la que se creó esta (worktree, conversación retomada…): la barra la anida
     /// debajo. `nil` si se abrió suelta; si el padre ya no existe, se ignora.
     public var parentID: UUID?
+    /// Claude Code (por defecto) o terminal sin Claude. No se escribe si es `.claude`.
+    public var kind: SessionKind
 
     /// Cuántos colores hay para elegir.
     public static let colorCount = 6
@@ -31,7 +36,8 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
         customName: String? = nil,
         pinned: Bool = false,
         colorIndex: Int? = nil,
-        parentID: UUID? = nil
+        parentID: UUID? = nil,
+        kind: SessionKind = .claude
     ) {
         self.id = id
         self.path = path
@@ -42,6 +48,7 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
         self.pinned = pinned
         self.colorIndex = Self.cleanColor(colorIndex)
         self.parentID = parentID
+        self.kind = kind
     }
 
     /// El índice solo si cae en `0..<colorCount`; fuera de rango vuelve al color automático.
@@ -128,7 +135,7 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case id, path, claudeSessionID, claudeWasRunning, claudeArguments, customName, pinned, colorIndex,
-             parentID
+             parentID, kind
     }
 
     /// Tolera ficheros antiguos: las claves opcionales que falten toman su valor por defecto.
@@ -143,5 +150,21 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
         pinned = try c.decodeIfPresent(Bool.self, forKey: .pinned) ?? false
         colorIndex = Self.cleanColor(try c.decodeIfPresent(Int.self, forKey: .colorIndex))
         parentID = try c.decodeIfPresent(UUID.self, forKey: .parentID)
+        kind = try c.decodeIfPresent(SessionKind.self, forKey: .kind) ?? .claude
+    }
+
+    /// Como el sintetizado, pero sin escribir `kind` cuando es `.claude` (formato antiguo).
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(path, forKey: .path)
+        try c.encodeIfPresent(claudeSessionID, forKey: .claudeSessionID)
+        try c.encode(claudeWasRunning, forKey: .claudeWasRunning)
+        try c.encodeIfPresent(claudeArguments, forKey: .claudeArguments)
+        try c.encodeIfPresent(customName, forKey: .customName)
+        try c.encode(pinned, forKey: .pinned)
+        try c.encodeIfPresent(colorIndex, forKey: .colorIndex)
+        try c.encodeIfPresent(parentID, forKey: .parentID)
+        if kind != .claude { try c.encode(kind, forKey: .kind) }
     }
 }

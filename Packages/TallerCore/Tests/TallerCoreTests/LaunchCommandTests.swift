@@ -188,4 +188,13 @@ import Testing
         p.waitUntilExit()
         #expect(String(decoding: data, as: UTF8.self) == path)
     }
+
+    @Test func terminalArrancaSoloLaShell() {
+        let shell = #"exec "$SHELL" -l"#
+        let r = SessionRecord(path: "/tmp/a", claudeSessionID: "abc", claudeWasRunning: true, kind: .terminal)
+        #expect(LaunchCommand.make(record: r, mode: .fresh, settingsPath: settings) == shell)
+        #expect(LaunchCommand.make(record: r, mode: .restore, settingsPath: settings) == shell)
+        #expect(!LaunchCommand.launchesClaude(record: r, mode: .fresh))
+        #expect(!LaunchCommand.launchesClaude(record: r, mode: .restore))
+    }
 }
