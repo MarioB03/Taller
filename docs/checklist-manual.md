@@ -216,9 +216,13 @@ Anidado, fijadas y números
 - [ ] Los grupos que estaban plegados antes de esta versión aparecen desplegados una vez; plegarlos de nuevo se recuerda.
 - [ ] Fijar una sesión (clic derecho o menú *Sesión*) la sube a *Fijadas*; ⌘1…⌘9 siguen el orden visible: fijadas primero, luego el resto en el orden de la barra.
 - [ ] Una sesión que entra en *Necesitan tu atención* y vuelve a salir no cambia en ningún momento los números ⌘1…⌘9 de las demás.
-- [ ] Madre de un grupo en espera: en *Sesiones* la primera hija hace de cabeza (con `+N` si el grupo está plegado) y ninguna hija queda sangrada bajo una madre ausente.
+- [ ] Madre de un grupo en espera: en *Sesiones* la primera hija hace de cabeza (con la cápsula "N más" si el grupo está plegado) y ninguna hija queda sangrada bajo una madre ausente.
 - [ ] Plegar un grupo con una hija seleccionada: la selección pasa a la madre y la terminal con foco no queda oculta.
-- [ ] El triángulo de plegar es fácil de acertar con el ratón (la zona de clic es mayor que el dibujo) y un clic en él no selecciona la fila.
+- [ ] El triángulo de plegar se ve en la cabeza de cada grupo sin pasar el ratón, en su propia columna a la izquierda del avatar y a la altura del nombre; se aclara al pasar el ratón por la fila. Las sesiones sueltas, las fijadas y las de *Necesitan tu atención* dejan esa columna vacía y todos los avatares de primer nivel quedan alineados.
+- [ ] Un clic en cualquier punto de la columna del triángulo (arriba, en medio o abajo de la cabeza) pliega o despliega el grupo y no selecciona la fila ni empieza un arrastre.
+- [ ] Grupo desplegado: una línea vertical fina baja desde el avatar de la madre y recorre todas sus hijas sin cortes entre filas; con una hija seleccionada o con barra de permiso, la línea sigue visible y no tapa el fondo de selección.
+- [ ] Grupo plegado: la línea desaparece y junto al nombre de la madre sale una cápsula "N más" con el número de hijas ocultas; al desplegar, la cápsula desaparece.
+- [ ] Con un nombre largo en la madre plegada, el nombre se corta y la cápsula "N más" sigue entera.
 - [ ] Tras fijar o cambiar el color de una sesión, el menú *Sesión* de la barra de menús ya refleja el cambio sin tener que reabrir la app.
 - [ ] Clic derecho en la cabeza de un grupo › *Plegar grupo* / *Desplegar grupo* hace lo mismo que el triángulo; en una hija o en una sesión suelta no aparece. Con VoiceOver, la acción *Plegar grupo* de la fila también pliega.
 - [ ] Los grupos plegados siguen plegados al cerrar y volver a abrir Taller.

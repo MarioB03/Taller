@@ -20,8 +20,9 @@ struct SessionRow: View {
 
     @State private var hovering = false
 
-    /// Sangría de las hijas de un grupo.
-    private static let childIndent: CGFloat = 18
+    /// Pie del avatar de la cabeza (margen 7 + ajuste 1 + avatar 22) más 3 pt de aire: desde ahí
+    /// baja la línea guía de un grupo desplegado.
+    private static let headAvatarBottom: CGFloat = 33
     /// Desplazamiento de la línea de inserción desde el borde de la fila: la mitad del punto (3 pt) más
     /// la mitad del hueco de 2 pt entre filas, para que quede en medio del hueco.
     private static let insertionOffset: CGFloat = 4
@@ -29,7 +30,7 @@ struct SessionRow: View {
     private var model: AppModel { actions.model }
     private var isChild: Bool { layout?.isChild ?? false }
     private var avatarSize: CGFloat { isChild ? 18 : 22 }
-    private var indent: CGFloat { isChild ? Self.childIndent : 0 }
+    private var indent: CGFloat { isChild ? SessionGroupChrome.childIndent : 0 }
     /// Clave del grupo (id de su cabeza) si esta fila es su cabeza (real o provisional) y tiene hijas.
     private var headGroupKey: String? {
         guard let layout, !layout.isChild, layout.childCount > 0 else { return nil }
@@ -40,35 +41,33 @@ struct SessionRow: View {
     }
 
     var body: some View {
-        // Los botones del permiso van fuera del botón de la fila: dentro de otro botón no
-        // siempre reciben el clic.
-        VStack(alignment: .leading, spacing: 0) {
-            Button { actions.select(session.id) } label: {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    content(activity: activityText(now: context.date))
-                }
+        // La columna del triángulo va fuera del botón y del fondo de la fila: su clic no selecciona.
+        HStack(spacing: 0) {
+            if !isChild {
+                disclosureColumn
             }
-            .buttonStyle(.plain)
-            .help(helpText)
-            // El triángulo solo se ve al pasar el ratón: VoiceOver pliega desde aquí.
-            .accessibilityActions {
-                if let key = headGroupKey {
-                    Button(groupToggleTitle) { model.toggleGroup(key) }
-                }
-            }
-            if let permission = session.pendingPermission {
-                permissionBar(permission)
-            }
+            rowBody
         }
-        .background(rowBackground, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         .overlay(alignment: .topLeading) {
-            if let key = headGroupKey {
-                groupToggle(key)
+            // En una cabeza desplegada, la línea guía baja desde su avatar hasta la primera hija.
+            if headGroupKey != nil, !isCollapsed {
+                GroupGuideLine()
+                    .padding(.top, Self.headAvatarBottom)
+                    .padding(.bottom, -1)
+                    .offset(x: SessionGroupChrome.guideX)
             }
         }
         .onHover { hovering = $0 }
         .opacity(isDragged ? 0.4 : 1)
         .padding(.leading, indent)
+        .overlay(alignment: .leading) {
+            // En una hija, la línea cubre su alto y el hueco de 2 pt hasta las vecinas.
+            if isChild {
+                GroupGuideLine()
+                    .padding(.vertical, -1)
+                    .offset(x: SessionGroupChrome.guideX)
+            }
+        }
         // La fila con línea de inserción va por encima de las vecinas: la línea sobresale
         // hacia la siguiente y, si no, quedaría tapada por su fondo.
         .zIndex(insertion != nil ? 1 : 0)
@@ -82,41 +81,65 @@ struct SessionRow: View {
             }
         }
         .contextMenu {
-            Button("Renombrar…") { actions.rename(session.id) }
-            Button("Argumentos de Claude Code…") { actions.editArguments(session.id) }
-            Button("Retomar otra conversación…") { actions.resumeConversation(from: session.id) }
-            if session.git != nil {
-                Button("Nueva sesión en un worktree…") { actions.newWorktree(from: session.id) }
-            }
-            Divider()
-            SessionStyleMenu(model: model, id: session.id)
-            if let key = headGroupKey {
-                Button(groupToggleTitle) { model.toggleGroup(key) }
-            }
-            Divider()
-            Button("Cerrar sesión") { actions.requestClose(session.id) }
-            if session.git?.isLinkedWorktree == true {
-                Button("Cerrar y eliminar worktree…") { actions.requestRemoveWorktree(session.id) }
-            }
+            contextMenuItems
         }
     }
 
-    /// Triángulo de plegar el grupo, en el margen izquierdo de la cabeza (antes del avatar). Se
-    /// ve al pasar el ratón o si el grupo está plegado.
-    private func groupToggle(_ key: String) -> some View {
-        let collapsed = isCollapsed
-        return Button { model.toggleGroup(key) } label: {
-            Image(systemName: collapsed ? "chevron.right" : "chevron.down")
-                .font(.system(size: 7, weight: .bold))
-                .foregroundStyle(Theme.mutedText)
-                .frame(width: 10, height: 24)
-                .contentShape(Rectangle())
+    /// Columna izquierda: el triángulo en la cabeza de un grupo; vacía en el resto, para que
+    /// todas las filas de primer nivel queden alineadas.
+    @ViewBuilder
+    private var disclosureColumn: some View {
+        if let key = headGroupKey {
+            GroupDisclosure(collapsed: isCollapsed, highlighted: hovering, title: groupToggleTitle) {
+                model.toggleGroup(key)
+            }
+        } else {
+            Color.clear.frame(width: SessionGroupChrome.columnWidth)
         }
-        .buttonStyle(.plain)
-        .offset(x: -1, y: 6)
-        .opacity(hovering || collapsed ? 1 : 0)
-        .help(collapsed ? "Mostrar las sesiones anidadas" : "Ocultar las sesiones anidadas")
-        .accessibilityLabel(groupToggleTitle)
+    }
+
+    private var rowBody: some View {
+        // Los botones del permiso van fuera del botón de la fila: dentro de otro botón no
+        // siempre reciben el clic.
+        VStack(alignment: .leading, spacing: 0) {
+            Button { actions.select(session.id) } label: {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    content(activity: activityText(now: context.date))
+                }
+            }
+            .buttonStyle(.plain)
+            .help(helpText)
+            // VoiceOver también pliega desde la fila, sin buscar el triángulo.
+            .accessibilityActions {
+                if let key = headGroupKey {
+                    Button(groupToggleTitle) { model.toggleGroup(key) }
+                }
+            }
+            if let permission = session.pendingPermission {
+                permissionBar(permission)
+            }
+        }
+        .background(rowBackground, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+    }
+
+    @ViewBuilder
+    private var contextMenuItems: some View {
+        Button("Renombrar…") { actions.rename(session.id) }
+        Button("Argumentos de Claude Code…") { actions.editArguments(session.id) }
+        Button("Retomar otra conversación…") { actions.resumeConversation(from: session.id) }
+        if session.git != nil {
+            Button("Nueva sesión en un worktree…") { actions.newWorktree(from: session.id) }
+        }
+        Divider()
+        SessionStyleMenu(model: model, id: session.id)
+        if let key = headGroupKey {
+            Button(groupToggleTitle) { model.toggleGroup(key) }
+        }
+        Divider()
+        Button("Cerrar sesión") { actions.requestClose(session.id) }
+        if session.git?.isLinkedWorktree == true {
+            Button("Cerrar y eliminar worktree…") { actions.requestRemoveWorktree(session.id) }
+        }
     }
 
     /// Línea de inserción como la de Finder: punto de 6 pt al inicio y línea de 2 pt.
@@ -168,10 +191,13 @@ struct SessionRow: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                     if isCollapsed, let count = layout?.childCount {
-                        Text("+\(count)")
-                            .font(Theme.chrome(12))
+                        Text("\(count) más")
+                            .font(Theme.chrome(11, .medium))
                             .monospacedDigit()
-                            .foregroundStyle(Theme.mutedText)
+                            .foregroundStyle(Theme.secondaryText)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1)
+                            .background(Theme.chipBackground, in: Capsule())
                             .fixedSize()
                             .help(count == 1 ? "1 sesión anidada más" : "\(count) sesiones anidadas más")
                     }
