@@ -44,6 +44,16 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         center.removePendingNotificationRequests(withIdentifiers: [requestID.uuidString])
     }
 
+    /// Identificador del aviso de espera o de fin de la sesión (no el de un permiso).
+    private static func noticeID(_ sessionID: UUID) -> String { "\(sessionID.uuidString)-aviso" }
+
+    /// Quita el aviso de espera o de fin de la sesión: al abrirla o cerrarla ya no dice nada.
+    func withdrawNotice(for sessionID: UUID) {
+        let center = UNUserNotificationCenter.current()
+        center.removeDeliveredNotifications(withIdentifiers: [Self.noticeID(sessionID)])
+        center.removePendingNotificationRequests(withIdentifiers: [Self.noticeID(sessionID)])
+    }
+
     static var isEnabled: Bool {
         UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true
     }
@@ -61,7 +71,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
         let content = UNMutableNotificationContent()
         content.title = session.displayName
-        var identifier = UUID().uuidString
+        // Uno por sesión: el aviso nuevo sustituye al anterior en el Centro de notificaciones en
+        // vez de acumularse uno por turno.
+        var identifier = Self.noticeID(session.id)
         content.userInfo = [Self.sessionKey: session.id.uuidString]
         switch kind {
         case .waiting(let message):

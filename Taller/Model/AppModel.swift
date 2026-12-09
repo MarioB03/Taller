@@ -467,6 +467,8 @@ final class AppModel {
         guard session(id) != nil else { return }
         // Ir a una sesión de un proyecto plegado (⌘K, aviso, ⌘⇧A…) lo despliega.
         revealProject(of: id)
+        // Ya se está viendo: su aviso de espera o de fin sobra en el Centro de notificaciones.
+        notifier.withdrawNotice(for: id)
         let previous = selectedID
         selectedID = id
         if isSplit {
@@ -543,6 +545,9 @@ final class AppModel {
         // La nueva selección puede ser una sesión oculta de un proyecto plegado (spec §3): se
         // permite y la cabecera del proyecto la marca como seleccionada.
         let previousOrder = numberedOrder.contains(id) ? numberedOrder : order
+        // Sus avisos ya no llevan a ningún sitio: los botones de un permiso no harían nada.
+        setPendingPermission(s, nil)
+        notifier.withdrawNotice(for: id)
         s.terminal?.onProcessExit = nil
         s.terminal?.onKeypress = nil
         s.terminal?.terminate()
