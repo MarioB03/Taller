@@ -226,6 +226,29 @@ Arrastrar
 - [ ] Con la madre en espera, arrastrar la cabeza provisional (la primera hija) mueve el grupo entero.
 - [ ] Soltar entre *Fijadas* y *Sesiones*, o una hija fuera de su grupo, no cambia nada (ni el orden ni los números ⌘1…⌘9).
 
+Arrastrar sesiones
+
+- [ ] Al reordenar aparece una línea de inserción (con un punto al inicio) en el hueco exacto donde caerá la sesión: encima de la fila destino si sube, debajo si baja. Comprobarlo subiendo y bajando.
+- [ ] Arrastrando una madre (o una sesión suelta) sobre un grupo, la línea va en el límite del grupo, no entre sus filas.
+- [ ] La fila arrastrada, y las hijas visibles si es una madre, quedan atenuadas mientras dura el arrastre.
+- [ ] Sobre un destino no válido (otro bloque, una hija fuera de su grupo, la misma fila) no hay línea.
+- [ ] Al soltar, el cambio de orden se anima (unos 0,2 s).
+- [ ] Al reordenar una hija, la línea empieza en la columna de las madres (no respeta la sangría): anotar si molesta.
+- [ ] Si durante el arrastre una sesión pasa a esperar, la línea puede quedarse donde estaba hasta mover el cursor a otra fila (comportamiento conocido).
+- [ ] Con dos o más sesiones, al empezar a arrastrar una sesión aparece sobre la zona de terminales la capa con las mitades *Izquierda* y *Derecha*; la mitad bajo el cursor se resalta con el avatar, el nombre y "Soltar a la izquierda" / "Soltar a la derecha", y la otra queda tenue.
+- [ ] Con una sola sesión abierta no aparece la capa.
+- [ ] Sin pantalla dividida, soltar otra sesión en una mitad: divide; la soltada ocupa esa mitad y la que se veía pasa a la otra.
+- [ ] Sin pantalla dividida, soltar la sesión que ya se ve: ocupa esa mitad y la otra es la primera en espera o, si no hay, la siguiente.
+- [ ] Con pantalla dividida, soltar otra sesión en una mitad: sustituye a la de esa mitad.
+- [ ] Con pantalla dividida, soltar en una mitad la sesión que está en la otra: se intercambian.
+- [ ] Con pantalla dividida, soltar en una mitad la sesión que ya está en ella: no cambia nada.
+- [ ] Tras soltar, el foco del teclado queda en la mitad donde se soltó.
+- [ ] Arrastrar una sesión desde *Necesitan tu atención* al centro la divide igual; reordenar desde ahí sigue sin ser posible.
+- [ ] Con Estadísticas abiertas, soltar en una mitad cierra Estadísticas y deja la pantalla dividida.
+- [ ] Con el panel de cambios superpuesto (ventana estrecha), la capa de dividir lo cubre y se puede soltar en la mitad derecha.
+- [ ] Arrastrar una sesión desde otra ventana de Taller la mueve sin mostrar la línea (comportamiento aceptado).
+- [ ] Después de arrastrar sesiones, arrastrar un fichero de Finder o una imagen a la terminal sigue pegando su ruta como antes (la capa no aparece ni interfiere).
+
 Color
 
 - [ ] Clic derecho › *Color*: las muestras del submenú se ven en color, no en monocromo (plantilla del sistema).
