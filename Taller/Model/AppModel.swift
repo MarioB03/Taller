@@ -335,6 +335,35 @@ final class AppModel {
         setSplit(!isSplit)
     }
 
+    /// Pantalla dividida que propone soltar `dragged` en la mitad `side` de la zona de
+    /// terminales (`nil` si no hay con qué dividir). Ver `SessionLayout.splitDrop`.
+    func splitDrop(_ dragged: UUID, side: PaneSide) -> (primary: UUID, secondary: UUID)? {
+        guard session(dragged) != nil else { return nil }
+        return SessionLayout.splitDrop(
+            dragged: dragged, side: side, selected: selectedID, secondary: secondaryID,
+            isSplit: isSplit, order: numberedOrder, waiting: waitingIDs
+        )
+    }
+
+    /// Pone `primary` a la izquierda y `secondary` a la derecha en pantalla dividida.
+    func applySplit(primary: UUID, secondary: UUID) {
+        guard primary != secondary, session(primary) != nil, session(secondary) != nil else { return }
+        // Ir a una hija oculta despliega su grupo, como `select(_:)`.
+        for id in [primary, secondary] {
+            if let row = sidebarRows.first(where: { $0.id == id }), row.isHidden, let key = row.groupKey {
+                collapsedGroups.remove(key)
+            }
+        }
+        selectedID = primary
+        secondaryID = secondary
+        isSplit = true
+        registry.isSplit = true
+        launchVisible()
+        refreshGit(primary)
+        refreshGit(secondary)
+        save()
+    }
+
     /// `true` si cerrar la sesión requiere confirmación (está trabajando). La interfaz
     /// muestra la alerta y, si el usuario acepta, llama a `close(_:)`.
     func requestClose(_ id: UUID) -> Bool {

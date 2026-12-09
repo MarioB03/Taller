@@ -138,7 +138,9 @@ struct SidebarView: View {
                 if reorderable {
                     reorderableRow(row, session: session)
                 } else {
-                    row
+                    // "Necesitan tu atención" no se reordena, pero sus filas se pueden llevar
+                    // a la zona de terminales para dividir.
+                    draggableRow(row, session: session)
                 }
             }
         }
@@ -148,6 +150,34 @@ struct SidebarView: View {
     /// si se mueve el grupo o la hija, y no hace nada entre bloques). Se arrastra un tipo propio
     /// de la app (`SessionRowDrag`), no texto: la terminal y otras apps lo ignoran.
     private func reorderableRow(_ row: SessionRow, session: SessionModel) -> some View {
+        draggableRow(row, session: session)
+            .dropDestination(for: SessionRowDrag.self) { items, _ in
+                dropHover = nil
+                window.draggingSession = nil
+                // Una que espera respuesta (arrastrada desde "Necesitan tu atención") no se reordena.
+                guard let id = items.first?.id, id != session.id, !isWaiting(id) else { return false }
+                return withAnimation(.easeInOut(duration: 0.2)) {
+                    model.move(id, onto: session.id)
+                }
+            } isTargeted: { targeted in
+                if targeted {
+                    // Sin arrastre conocido (otra ventana) o sobre sí misma no hay línea.
+                    let marker = window.draggingSession
+                        .flatMap { isWaiting($0) ? nil : model.insertionMarker(moving: $0, onto: session.id) }
+                    dropHover = DropHover(target: session.id, marker: marker)
+                } else if dropHover?.target == session.id {
+                    dropHover = nil
+                }
+            }
+    }
+
+    /// La sesión está en "Necesitan tu atención".
+    private func isWaiting(_ id: UUID) -> Bool {
+        model.attention.contains { $0.id == id }
+    }
+
+    /// Fila que se puede arrastrar: a otra fila para reordenar o a la zona de terminales para dividir.
+    private func draggableRow(_ row: SessionRow, session: SessionModel) -> some View {
         row
             .draggable(beginDrag(session)) {
                 Text(session.displayName)
@@ -156,22 +186,6 @@ struct SidebarView: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
                     .background(Theme.selectedRow, in: RoundedRectangle(cornerRadius: 8))
-            }
-            .dropDestination(for: SessionRowDrag.self) { items, _ in
-                dropHover = nil
-                window.draggingSession = nil
-                guard let id = items.first?.id, id != session.id else { return false }
-                return withAnimation(.easeInOut(duration: 0.2)) {
-                    model.move(id, onto: session.id)
-                }
-            } isTargeted: { targeted in
-                if targeted {
-                    // Sin arrastre conocido (otra ventana) o sobre sí misma no hay línea.
-                    let marker = window.draggingSession.flatMap { model.insertionMarker(moving: $0, onto: session.id) }
-                    dropHover = DropHover(target: session.id, marker: marker)
-                } else if dropHover?.target == session.id {
-                    dropHover = nil
-                }
             }
     }
 

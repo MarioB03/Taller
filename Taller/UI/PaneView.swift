@@ -85,6 +85,13 @@ struct PaneArea: View {
                             .position(x: target.area.midX, y: target.area.midY)
                             .zIndex(4)
                     }
+
+                    if let dragged = splitDropSession {
+                        SplitDropOverlay(session: dragged, actions: actions)
+                            .frame(width: size.width, height: size.height)
+                            .position(x: size.width / 2, y: size.height / 2)
+                            .zIndex(5)
+                    }
                 }
             }
             // Congelado, el contenido conserva su tamaño: si la zona ha encogido, lo que sobra
@@ -99,6 +106,14 @@ struct PaneArea: View {
         }
         .background(Theme.background)
         .clipped()
+    }
+
+    /// Sesión que se arrastra desde la barra, si hay con qué dividir: entonces se pinta la capa
+    /// para soltarla en una mitad. Solo existe durante ese arrastre, así que arrastrar ficheros
+    /// o imágenes sigue llegando a la terminal.
+    private var splitDropSession: SessionModel? {
+        guard model.sessions.count >= 2, let id = window.draggingSession else { return nil }
+        return model.session(id)
     }
 
     // MARK: Geometría
@@ -198,6 +213,7 @@ struct PaneArea: View {
         // shell auxiliar activa, es de ella.
         let isFocused = pane?.isFocused == true && !window.paletteOpen && !window.newSessionOpen && !window.shortcutsOpen
             && !window.statsOpen
+            && splitDropSession == nil
             && !(window.findOpen && window.findFieldFocused)
             && !(session.auxVisible && session.auxFocused)
         TerminalHostView(
@@ -236,6 +252,7 @@ struct PaneArea: View {
         }()
         let isFocused = isVisible && pane?.isFocused == true && session.auxFocused && !window.paletteOpen && !window.newSessionOpen && !window.shortcutsOpen
             && !window.statsOpen
+            && splitDropSession == nil
             && !(window.findOpen && window.findFieldFocused)
         TerminalHostView(
             session: terminal,

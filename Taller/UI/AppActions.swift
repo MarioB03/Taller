@@ -160,6 +160,19 @@ struct AppActions {
         if !model.isSplit { window.focusedPane = .primary }
     }
 
+    /// Soltar una sesión de la barra en una mitad de la zona de terminales: divide la pantalla
+    /// con ella en esa mitad y le da el teclado. Devuelve `true` si ha habido con qué dividir.
+    @discardableResult
+    func dropForSplit(_ id: UUID, side: PaneSide) -> Bool {
+        window.draggingSession = nil
+        guard let split = model.splitDrop(id, side: side) else { return false }
+        model.applySplit(primary: split.primary, secondary: split.secondary)
+        window.focusedPane = side == .left ? .primary : .secondary
+        window.statsOpen = false
+        dismissOverlays()
+        return true
+    }
+
     /// ⌘K. Con la ventana cerrada, la muestra y abre ⌘K en la siguiente vuelta del bucle,
     /// cuando ya es la ventana clave (el monitor de teclado de ⌘K se ata a ella).
     func togglePalette() {
