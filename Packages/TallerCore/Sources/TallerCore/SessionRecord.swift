@@ -11,6 +11,13 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
     public var claudeArguments: String?
     /// Nombre que el usuario le da a la sesión en la barra lateral; `nil` usa el de la carpeta.
     public var customName: String?
+    /// Fijada arriba en la barra lateral.
+    public var pinned: Bool
+    /// Color elegido por el usuario (índice en `0..<colorCount`); `nil` es el automático.
+    public var colorIndex: Int?
+
+    /// Cuántos colores hay para elegir.
+    public static let colorCount = 6
 
     public init(
         id: UUID = UUID(),
@@ -18,7 +25,9 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
         claudeSessionID: String? = nil,
         claudeWasRunning: Bool = false,
         claudeArguments: String? = nil,
-        customName: String? = nil
+        customName: String? = nil,
+        pinned: Bool = false,
+        colorIndex: Int? = nil
     ) {
         self.id = id
         self.path = path
@@ -26,6 +35,14 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
         self.claudeWasRunning = claudeWasRunning
         self.claudeArguments = Self.cleanArguments(claudeArguments)
         self.customName = Self.cleanName(customName)
+        self.pinned = pinned
+        self.colorIndex = Self.cleanColor(colorIndex)
+    }
+
+    /// El índice solo si cae en `0..<colorCount`; fuera de rango vuelve al color automático.
+    public static func cleanColor(_ raw: Int?) -> Int? {
+        guard let raw, (0..<colorCount).contains(raw) else { return nil }
+        return raw
     }
 
     /// Una sola línea sin espacios sobrantes; vacío pasa a `nil`. Un salto de línea partiría la
@@ -105,7 +122,7 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, path, claudeSessionID, claudeWasRunning, claudeArguments, customName
+        case id, path, claudeSessionID, claudeWasRunning, claudeArguments, customName, pinned, colorIndex
     }
 
     /// Tolera ficheros antiguos: las claves opcionales que falten toman su valor por defecto.
@@ -117,5 +134,7 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
         claudeWasRunning = try c.decodeIfPresent(Bool.self, forKey: .claudeWasRunning) ?? false
         claudeArguments = Self.cleanArguments(try c.decodeIfPresent(String.self, forKey: .claudeArguments))
         customName = Self.cleanName(try c.decodeIfPresent(String.self, forKey: .customName))
+        pinned = try c.decodeIfPresent(Bool.self, forKey: .pinned) ?? false
+        colorIndex = Self.cleanColor(try c.decodeIfPresent(Int.self, forKey: .colorIndex))
     }
 }

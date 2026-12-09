@@ -99,6 +99,13 @@ public struct SessionRegistry: Codable, Equatable, Sendable {
         records.insert(contentsOf: moving, at: toOffset - before)
     }
 
+    /// Reordena según `ids`; si no es una permutación exacta de los ids actuales, no hace nada.
+    public mutating func reorder(to ids: [UUID]) {
+        guard ids.count == records.count, Set(ids) == Set(records.map(\.id)) else { return }
+        let byID = Dictionary(uniqueKeysWithValues: records.map { ($0.id, $0) })
+        records = ids.compactMap { byID[$0] }
+    }
+
     /// Modifica el registro con ese id; no hace nada si no existe.
     public mutating func update(id: UUID, _ body: (inout SessionRecord) -> Void) {
         guard let i = records.firstIndex(where: { $0.id == id }) else { return }

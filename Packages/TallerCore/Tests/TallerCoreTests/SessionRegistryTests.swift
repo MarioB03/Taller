@@ -238,4 +238,47 @@ import Testing
         #expect(!loaded.isSplit)
         #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path) == ["sessions.json"])
     }
+
+    // MARK: - fijar, color y reordenar
+
+    @Test func recordAntiguoCargaSinFijarNiColor() throws {
+        let json = #"{"id":"\#(UUID().uuidString)","path":"/tmp/a"}"#
+        let record = try JSONDecoder().decode(SessionRecord.self, from: Data(json.utf8))
+        #expect(record.pinned == false)
+        #expect(record.colorIndex == nil)
+    }
+
+    @Test func recordNuevoConservaFijarYColor() throws {
+        let record = SessionRecord(path: "/tmp/a", pinned: true, colorIndex: 3)
+        let data = try JSONEncoder().encode(record)
+        let back = try JSONDecoder().decode(SessionRecord.self, from: data)
+        #expect(back == record)
+        #expect(back.pinned)
+        #expect(back.colorIndex == 3)
+    }
+
+    @Test func colorFueraDeRangoEsAutomatico() {
+        #expect(SessionRecord.cleanColor(6) == nil)
+        #expect(SessionRecord.cleanColor(-1) == nil)
+        #expect(SessionRecord.cleanColor(5) == 5)
+        #expect(SessionRecord.cleanColor(nil) == nil)
+    }
+
+    @Test func reorderAplicaLaPermutacion() {
+        var reg = SessionRegistry()
+        let a = reg.addNew(path: "/tmp/a"), b = reg.addNew(path: "/tmp/b"), c = reg.addNew(path: "/tmp/c")
+        reg.reorder(to: [c.id, a.id, b.id])
+        #expect(reg.records.map(\.id) == [c.id, a.id, b.id])
+    }
+
+    @Test func reorderIgnoraListasQueNoCoinciden() {
+        var reg = SessionRegistry()
+        let a = reg.addNew(path: "/tmp/a"), b = reg.addNew(path: "/tmp/b")
+        reg.reorder(to: [b.id])
+        #expect(reg.records.map(\.id) == [a.id, b.id])
+        reg.reorder(to: [b.id, a.id, UUID()])
+        #expect(reg.records.map(\.id) == [a.id, b.id])
+        reg.reorder(to: [b.id, b.id])
+        #expect(reg.records.map(\.id) == [a.id, b.id])
+    }
 }
