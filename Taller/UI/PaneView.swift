@@ -24,14 +24,22 @@ struct PaneArea: View {
         return (main, aux)
     }
 
+    /// Último tamaño de la zona fuera de un gesto de la barra lateral (arrastrar su borde o
+    /// plegarla). Mientras dura el gesto se sigue usando este: así la PTY no cambia de filas y
+    /// columnas en cada fotograma, solo una vez al terminar.
+    @State private var settledSize: CGSize = .zero
+
     var body: some View {
         GeometryReader { proxy in
-            let layout = Layout(size: proxy.size, isSplit: model.secondary != nil)
+            // Sin sesiones no hay PTY que proteger.
+            let frozen = window.sidebarResizing && !model.sessions.isEmpty && settledSize != .zero
+            let size = frozen ? settledSize : proxy.size
+            let layout = Layout(size: size, isSplit: model.secondary != nil)
             ZStack(alignment: .topLeading) {
                 Theme.background
 
                 if model.sessions.isEmpty {
-                    emptyState.frame(width: proxy.size.width, height: proxy.size.height)
+                    emptyState.frame(width: size.width, height: size.height)
                 } else {
                     // Debajo de las terminales: un clic en el margen da el foco al panel.
                     ForEach(panes(layout)) { pane in
@@ -44,13 +52,13 @@ struct PaneArea: View {
 
                     ForEach(model.sessions) { session in
                         if let terminal = session.terminal {
-                            terminalView(session, terminal: terminal, layout: layout, hiddenArea: CGRect(origin: .zero, size: proxy.size))
+                            terminalView(session, terminal: terminal, layout: layout, hiddenArea: CGRect(origin: .zero, size: size))
                         }
                     }
 
                     ForEach(model.sessions) { session in
                         if let aux = session.auxTerminal {
-                            auxTerminalView(session, terminal: aux, layout: layout, hiddenArea: CGRect(origin: .zero, size: proxy.size))
+                            auxTerminalView(session, terminal: aux, layout: layout, hiddenArea: CGRect(origin: .zero, size: size))
                         }
                     }
 
@@ -79,7 +87,18 @@ struct PaneArea: View {
                     }
                 }
             }
+            // Congelado, el contenido conserva su tamaño: si la zona ha encogido, lo que sobra
+            // por la derecha se recorta; si ha crecido, el hueco es fondo.
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .onChange(of: proxy.size, initial: true) { _, newSize in
+                if !window.sidebarResizing { settledSize = newSize }
+            }
+            .onChange(of: window.sidebarResizing) { _, resizing in
+                if !resizing { settledSize = proxy.size }
+            }
         }
+        .background(Theme.background)
+        .clipped()
     }
 
     // MARK: Geometría

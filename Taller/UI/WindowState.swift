@@ -17,6 +17,35 @@ final class WindowState {
     /// Estadísticas (⌘⇧U) en lugar de las terminales. Siguen vivas debajo, sin teclado.
     var statsOpen = false
 
+    // MARK: Barra lateral
+
+    private static let sidebarCollapsedKey = "sidebarCollapsed"
+    private static let sidebarWidthKey = "sidebarWidth"
+
+    /// Barra lateral plegada (⌃⌘S). Se guarda en `UserDefaults`.
+    var sidebarCollapsed = UserDefaults.standard.bool(forKey: WindowState.sidebarCollapsedKey) {
+        didSet { UserDefaults.standard.set(sidebarCollapsed, forKey: Self.sidebarCollapsedKey) }
+    }
+
+    /// Ancho de la barra lateral, siempre dentro de `SidebarWidth`. Se cambia con `resizeSidebar(to:)`.
+    private(set) var sidebarWidth: Double = {
+        let stored = UserDefaults.standard.double(forKey: WindowState.sidebarWidthKey)
+        return stored > 0 ? SidebarWidth.clamped(stored) : SidebarWidth.standard
+    }()
+
+    /// Se está arrastrando el borde de la barra o animando su plegado. Mientras tanto `PaneArea`
+    /// conserva el tamaño que tenía, para que la PTY se redimensione una sola vez por gesto.
+    var sidebarResizing = false
+    /// Cuenta las animaciones de plegar: solo la última vuelve a poner `sidebarResizing` a `false`.
+    @ObservationIgnored var sidebarAnimationID = 0
+
+    func resizeSidebar(to width: Double) {
+        let clamped = SidebarWidth.clamped(width)
+        guard clamped != sidebarWidth else { return }
+        sidebarWidth = clamped
+        UserDefaults.standard.set(clamped, forKey: Self.sidebarWidthKey)
+    }
+
     // MARK: ⌘F
 
     enum FindStep { case up, down }

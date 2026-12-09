@@ -27,9 +27,16 @@ struct RootView: View {
             if let focused = actions.focused {
                 SessionToolbar(session: focused, isSplit: model.isSplit,
                                sessionCount: model.sessions.count,
-                               colorIndex: model.colorIndex(for: focused.id), actions: actions)
+                               colorIndex: model.colorIndex(for: focused.id),
+                               sidebarCollapsed: window.sidebarCollapsed, actions: actions)
             } else {
-                Color.clear.frame(height: Theme.toolbarHeight)
+                // Sin sesión, el botón de la barra lateral sigue ahí para poder volver a abrirla.
+                HStack(spacing: 0) {
+                    SidebarToggleButton(collapsed: window.sidebarCollapsed, action: actions.toggleSidebar)
+                    Spacer(minLength: 0)
+                }
+                .padding(.leading, window.sidebarCollapsed ? Theme.trafficLightsWidth : 12)
+                .frame(height: Theme.toolbarHeight)
             }
             Rectangle().fill(Theme.border).frame(height: 1)
             PaneArea(model: model, window: window, actions: actions)
@@ -59,11 +66,17 @@ struct RootView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            SidebarView(model: model, actions: actions, player: player)
-                .frame(width: Theme.sidebarWidth)
-                .overlay(alignment: .trailing) {
-                    Rectangle().fill(Theme.border).frame(width: 1)
-                }
+            if !window.sidebarCollapsed {
+                SidebarView(model: model, actions: actions, player: player)
+                    .frame(width: window.sidebarWidth)
+                    .overlay(alignment: .trailing) {
+                        Rectangle().fill(Theme.border).frame(width: 1)
+                    }
+                    .overlay(alignment: .trailing) {
+                        SidebarResizeHandle(window: window)
+                    }
+                    .transition(.move(edge: .leading))
+            }
 
             GeometryReader { proxy in
                 let panelSession = window.changesOpen ? actions.focused : nil
@@ -155,6 +168,55 @@ struct RootView: View {
         } message: { message in
             Text(message)
         }
+    }
+}
+
+/// Asa del borde derecho de la barra lateral: se arrastra para cambiar el ancho y con doble
+/// clic vuelve al de siempre. Mientras se arrastra, `sidebarResizing` congela el tamaño de las
+/// terminales (`PaneArea`): la PTY se ajusta una vez, al soltar.
+private struct SidebarResizeHandle: View {
+    let window: WindowState
+
+    @State private var hovering = false
+    /// Ancho al empezar el arrastre; `nil` si no se está arrastrando.
+    @State private var dragStartWidth: Double?
+
+    /// Cursor de redimensionar: al pasar por encima y durante todo el arrastre (aunque el ratón
+    /// se salga del asa al topar con el mínimo o el máximo).
+    private var showsResizeCursor: Bool { hovering || dragStartWidth != nil }
+
+    var body: some View {
+        Color.clear
+            .frame(width: Theme.sidebarHandleWidth)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .onHover { hovering = $0 }
+            .onChange(of: showsResizeCursor) { _, shows in
+                if shows { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+            }
+            .onDisappear {
+                if showsResizeCursor { NSCursor.pop() }
+                if dragStartWidth != nil { window.sidebarResizing = false }
+            }
+            .onTapGesture(count: 2) {
+                window.resizeSidebar(to: SidebarWidth.standard)
+            }
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { value in
+                        let start = dragStartWidth ?? window.sidebarWidth
+                        if dragStartWidth == nil {
+                            dragStartWidth = start
+                            window.sidebarResizing = true
+                        }
+                        window.resizeSidebar(to: start + value.translation.width)
+                    }
+                    .onEnded { _ in
+                        dragStartWidth = nil
+                        window.sidebarResizing = false
+                    }
+            )
+            .accessibilityHidden(true)
     }
 }
 

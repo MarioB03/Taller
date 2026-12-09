@@ -122,12 +122,16 @@ enum Theme {
 
     // MARK: Medidas
 
-    static let sidebarWidth: CGFloat = 272
     static let toolbarHeight: CGFloat = 52
     static let paneHeaderHeight: CGFloat = 34
     static let focusLineHeight: CGFloat = 2
     /// Hueco para los botones de la ventana sobre la barra lateral.
     static let trafficLightsHeight: CGFloat = 44
+    /// Margen izquierdo de la barra superior con la barra lateral plegada: deja sitio a los
+    /// botones de la ventana.
+    static let trafficLightsWidth: CGFloat = 78
+    /// Zona de arrastre del borde derecho de la barra lateral.
+    static let sidebarHandleWidth: CGFloat = 6
 
     // MARK: Tipos
 

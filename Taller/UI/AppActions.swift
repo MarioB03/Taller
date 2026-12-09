@@ -305,6 +305,23 @@ struct AppActions {
         window.changesOpen.toggle()
     }
 
+    /// ⌃⌘S y el botón de la barra superior: pliega o despliega la barra lateral. Durante la
+    /// animación las terminales no cambian de tamaño; se ajustan una vez al terminar.
+    func toggleSidebar() {
+        guard windowIsVisible else { return }
+        let window = window
+        window.sidebarAnimationID &+= 1
+        let animation = window.sidebarAnimationID
+        window.sidebarResizing = true
+        withAnimation(.easeInOut(duration: 0.2)) {
+            window.sidebarCollapsed.toggle()
+        } completion: {
+            // Si entretanto se ha vuelto a pulsar, la que termina es la otra animación.
+            guard window.sidebarAnimationID == animation else { return }
+            window.sidebarResizing = false
+        }
+    }
+
     /// Estadísticas en la ventana principal, en lugar de las terminales. Con la ventana
     /// cerrada, la vuelve a mostrar.
     func showStats() {

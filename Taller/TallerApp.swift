@@ -82,6 +82,13 @@ private struct TallerCommands: Commands {
                 .keyboardShortcut("g", modifiers: [.command, .shift])
         }
 
+        // Menú Visualización: la barra lateral, en el sitio estándar de macOS.
+        CommandGroup(replacing: .sidebar) {
+            Button(actions.window.sidebarCollapsed ? "Mostrar barra lateral" : "Ocultar barra lateral",
+                   action: actions.toggleSidebar)
+                .keyboardShortcut("s", modifiers: [.command, .control])
+        }
+
         // Menú Visualización: tamaño de letra de las terminales.
         CommandGroup(after: .toolbar) {
             Button("Aumentar texto") { model.adjustFontSize(by: 1) }
