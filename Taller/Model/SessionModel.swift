@@ -90,6 +90,8 @@ final class SessionModel: Identifiable {
     @ObservationIgnored var gitRefreshPending = false
 
     nonisolated var id: UUID { record.id }
+    /// Claude Code o terminal; no cambia en la vida de la sesión.
+    var kind: SessionKind { record.kind }
 
     /// Nombre de la carpeta y, si hay otra sesión de la misma antes en la lista, ` · N`. Lo
     /// mantiene `AppModel.refreshNames()`.

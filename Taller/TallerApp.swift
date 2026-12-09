@@ -62,7 +62,7 @@ private struct TallerCommands: Commands {
 
         // En el grupo de "Nuevo", antes de "Cerrar": así ⌘W cierra la sesión y no la ventana.
         CommandGroup(replacing: .newItem) {
-            Button("Nueva sesión…", action: actions.newSession)
+            Button("Nueva sesión…") { actions.newSession() }
                 .keyboardShortcut("n")
             // Cierra la sesión solo con la ventana principal delante; con otra ventana clave
             // (Ajustes) la cierra a ella. Con la principal oculta nunca cierra una sesión.
@@ -132,7 +132,8 @@ private struct TallerCommands: Commands {
                 if let id = actions.focusedID { actions.resumeConversation(from: id) }
             }
             .keyboardShortcut("r", modifiers: [.command, .shift])
-            .disabled(!actions.window.isVisible || actions.focused == nil)
+            // Una terminal no tiene conversaciones.
+            .disabled(!actions.window.isVisible || actions.focused?.kind != .claude)
             Button("Nueva sesión en un worktree…") {
                 if let id = actions.focusedID { actions.newWorktree(from: id) }
             }

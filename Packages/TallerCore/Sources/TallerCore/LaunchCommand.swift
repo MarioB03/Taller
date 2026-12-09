@@ -8,12 +8,14 @@ public enum LaunchMode: Sendable {
 public enum LaunchCommand {
     /// Si el comando de `make(record:mode:settingsPath:)` arranca Claude Code (y no solo la shell).
     public static func launchesClaude(record: SessionRecord, mode: LaunchMode) -> Bool {
-        mode == .fresh || record.claudeWasRunning
+        guard record.kind == .claude else { return false }
+        return mode == .fresh || record.claudeWasRunning
     }
 
     public static func make(record: SessionRecord, mode: LaunchMode, settingsPath: String,
                             allowContinue: Bool = true) -> String {
         let shell = #"exec "$SHELL" -l"#
+        guard record.kind == .claude else { return shell }
         let settings = ShellQuote.quote(settingsPath)
         switch mode {
         case .fresh:

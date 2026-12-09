@@ -26,7 +26,7 @@ struct SessionToolbar: View {
             HStack(spacing: 14) {
                 HStack(spacing: 8) {
                     SidebarToggleButton(collapsed: sidebarCollapsed, action: actions.toggleSidebar)
-                    RepoAvatarView(name: session.displayName, size: 16, colorIndex: colorIndex)
+                    SessionAvatarView(name: session.displayName, kind: session.kind, size: 16, colorIndex: colorIndex)
                     Text(session.displayName)
                         .font(Theme.chrome(14, .semibold))
                         .lineLimit(1)
@@ -48,7 +48,7 @@ struct SessionToolbar: View {
                             .accessibilityLabel(SessionText.aheadBehindSummary(ahead: git.ahead, behind: git.behind))
                     }
                 }
-                StatusPill(status: session.status)
+                StatusPill(status: session.status, kind: session.kind)
                 if let usage = session.tokenUsage {
                     contextControl(usage, gauge: session.contextGauge)
                 }

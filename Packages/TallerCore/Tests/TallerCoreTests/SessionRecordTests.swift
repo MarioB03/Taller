@@ -24,4 +24,48 @@ import Testing
         #expect(back == record)
         #expect(back.parentID == parent)
     }
+
+    @Test func registroAntiguoEsClaude() throws {
+        let json = #"{"id":"\#(UUID().uuidString)","path":"/tmp/a"}"#
+        let record = try JSONDecoder().decode(SessionRecord.self, from: Data(json.utf8))
+        #expect(record.kind == .claude)
+    }
+
+    @Test func idaYVueltaConTodosLosCampos() throws {
+        let record = SessionRecord(
+            id: UUID(),
+            path: "/tmp/a",
+            claudeSessionID: "abc-123",
+            claudeWasRunning: true,
+            claudeArguments: "--model opus",
+            customName: "Mi sesión",
+            pinned: true,
+            colorIndex: 2,
+            parentID: UUID(),
+            kind: .terminal
+        )
+        let data = try JSONEncoder().encode(record)
+        let back = try JSONDecoder().decode(SessionRecord.self, from: data)
+        #expect(back == record)
+        #expect(back.claudeSessionID == "abc-123")
+        #expect(back.claudeWasRunning)
+        #expect(back.claudeArguments == "--model opus")
+        #expect(back.customName == "Mi sesión")
+        #expect(back.pinned)
+        #expect(back.colorIndex == 2)
+        #expect(back.kind == .terminal)
+    }
+
+    @Test func terminalIdaYVuelta() throws {
+        let record = SessionRecord(path: "/tmp/a", kind: .terminal)
+        let data = try JSONEncoder().encode(record)
+        let back = try JSONDecoder().decode(SessionRecord.self, from: data)
+        #expect(back == record)
+        #expect(back.kind == .terminal)
+    }
+
+    @Test func claudeNoEscribeKind() throws {
+        let data = try JSONEncoder().encode(SessionRecord(path: "/tmp/a"))
+        #expect(!String(decoding: data, as: UTF8.self).contains("kind"))
+    }
 }

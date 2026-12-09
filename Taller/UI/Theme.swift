@@ -267,6 +267,32 @@ struct RepoAvatarView: View {
     }
 }
 
+/// Icono de una sesión: el avatar del repo o, en una terminal, el símbolo `terminal` con los
+/// mismos colores (el de la sesión se aplica al icono). En la barra, la barra superior, las
+/// cabeceras de panel, la capa de dividir y ⌘K.
+struct SessionAvatarView: View {
+    let name: String
+    let kind: SessionKind
+    var size: CGFloat = 30
+    /// Color elegido para la sesión; `nil` lo elige por nombre.
+    var colorIndex: Int? = nil
+
+    var body: some View {
+        switch kind {
+        case .claude:
+            RepoAvatarView(name: name, size: size, colorIndex: colorIndex)
+        case .terminal:
+            let colors = Theme.avatar(for: name, colorIndex: colorIndex)
+            Image(systemName: "terminal")
+                .font(.system(size: size * 0.5, weight: .semibold))
+                .foregroundStyle(colors.foreground)
+                .frame(width: size, height: size)
+                .background(colors.background, in: RoundedRectangle(cornerRadius: size * 0.27, style: .continuous))
+                .accessibilityHidden(true)
+        }
+    }
+}
+
 /// Punto de estado de 6 pt.
 struct StatusDot: View {
     let color: Color
@@ -279,12 +305,14 @@ struct StatusDot: View {
 /// Estado de la barra superior: punto y texto, sin cápsula de color.
 struct StatusPill: View {
     let status: SessionStatus
+    /// Una terminal dice "Terminal" en lugar del estado de Claude Code.
+    var kind: SessionKind = .claude
 
     var body: some View {
         let style = Theme.style(for: status)
         HStack(spacing: 6) {
             StatusDot(color: style.dot)
-            Text(SessionText.stateLabel(status))
+            Text(SessionText.stateLabel(status, kind: kind))
         }
         .font(Theme.chrome(12))
         .foregroundStyle(isWaiting ? Theme.attentionTitle : Theme.secondaryText)

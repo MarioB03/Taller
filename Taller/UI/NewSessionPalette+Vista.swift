@@ -17,6 +17,7 @@ extension NewSessionPalette {
                     .foregroundStyle(Theme.text)
                     .focused($fieldFocused)
                     .accessibilityLabel("Buscar carpeta para la sesión nueva")
+                kindPicker
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
@@ -33,7 +34,7 @@ extension NewSessionPalette {
             }
 
             HStack(spacing: 14) {
-                hint("↵", "abrir")
+                hint("↵", openTitle)
                 if allowsWorktree(highlightedIndex.map { entries[$0] }) {
                     hint("⌘↵", "en un worktree")
                 }
@@ -51,6 +52,20 @@ extension NewSessionPalette {
         .background(Theme.paletteBackground, in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.paletteBorder))
         .shadow(color: .black.opacity(0.4), radius: 24, y: 12)
+    }
+
+    /// Claude Code o Terminal, siempre a la vista. No coge el foco: el teclado sigue en el
+    /// buscador (las flechas y ↵ los lleva el monitor de teclado).
+    var kindPicker: some View {
+        Picker("Qué abrir", selection: Bindable(actions.window).newSessionKind) {
+            Text("Claude Code").tag(SessionKind.claude)
+            Text("Terminal").tag(SessionKind.terminal)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .controlSize(.small)
+        .fixedSize()
+        .focusable(false)
     }
 
     func hint(_ key: String, _ text: String) -> some View {
@@ -119,6 +134,8 @@ extension NewSessionPalette {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .help(openTitle)
+            .accessibilityHint(openTitle)
             .accessibilityAddTraits(isHighlighted ? .isSelected : [])
             if browsing, let treeRow, treeRow.isExpandable {
                 disclosure(treeRow)

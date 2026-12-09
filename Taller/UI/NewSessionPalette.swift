@@ -193,17 +193,24 @@ struct NewSessionPalette: View {
 
     func activate(_ entry: Entry, worktree: Bool) {
         keyMonitor.stop()
+        // Se lee antes de cerrar: al cerrarse el buscador el selector vuelve a Claude Code.
+        let kind = actions.window.newSessionKind
         switch entry {
         case .folder(let f, _, _):
             if worktree, let source = model.firstSession(atPath: f.path) {
                 actions.window.newSessionOpen = false
-                actions.newWorktree(from: source)
+                actions.newWorktree(from: source, kind: kind)
             } else {
-                actions.openProject(URL(fileURLWithPath: f.path, isDirectory: true))
+                actions.openProject(URL(fileURLWithPath: f.path, isDirectory: true), kind: kind)
             }
         case .other:
-            actions.openOtherFolder()
+            actions.openOtherFolder(kind: kind)
         }
+    }
+
+    /// Texto de ↵ en una carpeta, según el selector.
+    var openTitle: String {
+        actions.window.newSessionKind == .terminal ? "Abrir terminal" : "Abrir con Claude"
     }
 
     func close() {

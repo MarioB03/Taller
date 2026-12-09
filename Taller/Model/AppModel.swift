@@ -20,10 +20,16 @@ final class AppModel {
     /// "Necesitan tu atención", ⌘K y el menú de la barra de menús.
     var orderedSessions: [SessionModel] { SidebarLayout.ordered(sessions, rows: sidebarRows, id: \.id) }
 
-    /// Sesiones en "esperando tu respuesta", en el orden de la barra.
-    var attention: [SessionModel] { SessionLayout.partition(orderedSessions) { $0.status }.attention }
+    /// Sesiones en "esperando tu respuesta", en el orden de la barra. Una terminal nunca.
+    var attention: [SessionModel] { SessionLayout.partition(orderedSessions) { Self.attentionStatus($0) }.attention }
     /// El resto de sesiones, en el orden de la barra.
-    var others: [SessionModel] { SessionLayout.partition(orderedSessions) { $0.status }.others }
+    var others: [SessionModel] { SessionLayout.partition(orderedSessions) { Self.attentionStatus($0) }.others }
+
+    /// Estado con el que se reparte entre atención y el resto: el de una terminal nunca cuenta
+    /// como espera (además de que `setStatus` no se lo cambia).
+    private static func attentionStatus(_ s: SessionModel) -> SessionStatus {
+        s.kind.followsClaudeStatus ? s.status : .claudeExited
+    }
 
     var selected: SessionModel? { selectedID.flatMap(session) }
     var secondary: SessionModel? { isSplit ? secondaryID.flatMap(session) : nil }
@@ -198,7 +204,8 @@ final class AppModel {
         registry = SessionRegistry.load(from: supportURL.appendingPathComponent("sessions.json"))
         let resume = UserDefaults.standard.object(forKey: AppModel.resumeKey) as? Bool ?? true
         sessions = registry.records.map { SessionModel(record: $0, launchMode: resume ? .restore : .fresh) }
-        sharedAtLoad = ProjectFolders.sharedFolderIDs(registry.records)
+        // Una terminal en la misma carpeta no tiene conversación: no cuenta como compartida.
+        sharedAtLoad = ProjectFolders.sharedFolderIDs(registry.records.filter { $0.kind == .claude })
         refreshNames()
         sessions.forEach { refreshRepoKey($0.id) }
         notifier.onOpenSession = { [weak self] id in
@@ -233,10 +240,10 @@ final class AppModel {
     /// Abre una sesión nueva en la carpeta, aunque ya haya otra en ella, y la apunta en recientes.
     /// `remember == false` (worktrees) no la apunta en recientes. `parent` es la sesión desde la
     /// que se crea (la barra la anida bajo ella); desde la paleta, Finder o recientes no hay.
-    /// Devuelve el id de la sesión.
+    /// `kind` dice si lanza Claude Code o solo la shell. Devuelve el id de la sesión.
     @discardableResult
-    func openFolder(_ url: URL, remember: Bool = true, parent: UUID? = nil) -> UUID {
-        let record = addRecord(path: url.path, parent: parent)
+    func openFolder(_ url: URL, kind: SessionKind = .claude, remember: Bool = true, parent: UUID? = nil) -> UUID {
+        let record = addRecord(path: url.path, kind: kind, parent: parent)
         sessions.append(SessionModel(record: record, launchMode: .fresh))
         refreshNames()
         refreshRepoKey(record.id)
@@ -262,8 +269,8 @@ final class AppModel {
             select(existing)
             return existing
         }
-        // Los mismos argumentos de Claude Code que otra sesión de la carpeta, si la hay.
-        let arguments = registry.records(atPath: folder).first?.claudeArguments
+        // Los mismos argumentos de Claude Code que otra sesión de Claude de la carpeta, si la hay.
+        let arguments = registry.records(atPath: folder).first { $0.kind == .claude }?.claudeArguments
         var record = addRecord(path: folder, parent: parent)
         registry.update(id: record.id) {
             $0.claudeSessionID = conversationID
@@ -284,9 +291,19 @@ final class AppModel {
         return record.id
     }
 
+    /// Abre una terminal nueva (sin Claude Code) en la carpeta de la sesión `id`, que es su
+    /// worktree si la sesión es de uno, anidada bajo ella y seleccionada. No hereda argumentos de
+    /// Claude ni se apunta en recientes: la carpeta ya lo está.
+    @discardableResult
+    func openTerminal(nextTo id: UUID) -> UUID? {
+        guard let origin = session(id), !origin.folderMissing else { return nil }
+        return openFolder(URL(fileURLWithPath: origin.record.path, isDirectory: true),
+                          kind: .terminal, remember: false, parent: id)
+    }
+
     /// Añade al registro una sesión nueva en `path` con su padre, si lo tiene y sigue abierto.
-    private func addRecord(path: String, parent: UUID?) -> SessionRecord {
-        var record = registry.addNew(path: path)
+    private func addRecord(path: String, kind: SessionKind = .claude, parent: UUID?) -> SessionRecord {
+        var record = registry.addNew(path: path, kind: kind)
         if let parent, session(parent) != nil {
             registry.update(id: record.id) { $0.parentID = parent }
             record.parentID = parent
@@ -303,9 +320,12 @@ final class AppModel {
         registry.records(atPath: path).count
     }
 
-    /// Primera sesión abierta de esa carpeta (para crear un worktree desde ella).
+    /// Primera sesión de Claude Code abierta de esa carpeta, o la primera de cualquier tipo si
+    /// solo hay terminales (para crear un worktree desde ella: así hereda los argumentos de
+    /// Claude de la hermana de Claude y no los de una terminal).
     func firstSession(atPath path: String) -> UUID? {
-        registry.records(atPath: path).first?.id
+        let records = registry.records(atPath: path)
+        return (records.first { $0.kind == .claude } ?? records.first)?.id
     }
 
     /// Recalcula `· N` en los nombres tras crear, cerrar o mover sesiones.
@@ -321,10 +341,11 @@ final class AppModel {
     /// (retomaría la conversación de la cerrada).
     @ObservationIgnored private var sharedAtLoad: Set<UUID> = []
 
-    /// Sin id guardado, `--continue` solo si ninguna otra sesión comparte (ni compartía al
-    /// arrancar) la carpeta.
+    /// Sin id guardado, `--continue` solo si ninguna otra sesión de Claude Code comparte (ni
+    /// compartía al arrancar) la carpeta. Las terminales no cuentan: no tienen conversación.
     private func allowsContinue(_ record: SessionRecord) -> Bool {
-        !sharedAtLoad.contains(record.id) && registry.records(atPath: record.path).count <= 1
+        !sharedAtLoad.contains(record.id)
+            && registry.records(atPath: record.path).filter { $0.kind == .claude }.count <= 1
     }
 
     func select(_ id: UUID) {
@@ -503,7 +524,9 @@ final class AppModel {
     /// Guarda los argumentos extra. Se usan la próxima vez que se lance Claude Code en la sesión
     /// (al reabrirla, con "Abrir Claude Code" o al volver a abrir Taller); no reinicia nada.
     func setClaudeArguments(_ raw: String, for id: UUID) {
-        guard SessionRecord.argumentsProblem(raw) == nil else { return }
+        // Una terminal no lanza Claude Code: no tiene argumentos.
+        guard SessionRecord.argumentsProblem(raw) == nil,
+              registry.records.first(where: { $0.id == id })?.kind == .claude else { return }
         let clean = SessionRecord.cleanArguments(raw)
         guard registry.records.first(where: { $0.id == id })?.claudeArguments != clean else { return }
         registry.update(id: id) { $0.claudeArguments = clean }
@@ -590,14 +613,15 @@ final class AppModel {
         s.launchMode = .restore
         // Al terminar la shell se marcó `claudeWasRunning = false`; para que `.restore`
         // retome la conversación (`--resume <id>` o `--continue`) y no abra solo la shell.
-        setClaudeWasRunning(true, id: id)
+        // Una terminal solo vuelve a abrir su shell.
+        if s.kind == .claude { setClaudeWasRunning(true, id: id) }
         launchIfNeeded(id)
     }
 
     /// Claude Code se ha cerrado pero la shell sigue viva: escribe en ella la orden que
     /// retoma la conversación con `--settings`, para volver a tener estado en vivo.
     func openClaude(_ id: UUID) {
-        guard let s = session(id), s.status == .claudeExited, !s.shellExited,
+        guard let s = session(id), s.kind == .claude, s.status == .claudeExited, !s.shellExited,
               let terminal = s.terminal,
               let record = registry.records.first(where: { $0.id == id }) else { return }
         // Ctrl-U borra lo que hubiera a medio escribir en la línea antes de la orden.

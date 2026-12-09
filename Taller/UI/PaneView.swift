@@ -180,9 +180,10 @@ struct PaneArea: View {
         return result
     }
 
-    /// Claude Code se ha cerrado pero la shell sigue viva: se ofrece volver a abrirlo.
+    /// Claude Code se ha cerrado pero la shell sigue viva: se ofrece volver a abrirlo. Nunca en
+    /// una terminal, que no lo lanza.
     private static func canOpenClaude(_ session: SessionModel) -> Bool {
-        session.status == .claudeExited && !session.shellExited && session.terminal != nil
+        session.kind == .claude && session.status == .claudeExited && !session.shellExited && session.terminal != nil
     }
 
     private static func showsBottomBar(_ session: SessionModel) -> Bool {
@@ -433,13 +434,17 @@ struct PaneArea: View {
                 }
                 .frame(width: 380)
             }
-            Button(action: actions.newSession) {
-                HStack(spacing: 8) {
-                    Text("Nueva sesión…")
-                    Text("⌘N")
-                        .font(Theme.mono(11))
-                        .foregroundStyle(Theme.secondaryText)
+            HStack(spacing: 10) {
+                Button { actions.newSession() } label: {
+                    HStack(spacing: 8) {
+                        Text("Nueva sesión de Claude…")
+                        Text("⌘N")
+                            .font(Theme.mono(11))
+                            .foregroundStyle(Theme.secondaryText)
+                    }
                 }
+                // Abre el mismo buscador con el selector en Terminal.
+                Button("Nueva terminal…") { actions.newSession(kind: .terminal) }
             }
             .controlSize(.large)
             Button(action: actions.toggleShortcuts) {
@@ -504,7 +509,7 @@ private struct PaneHeader: View {
         HStack(spacing: 8) {
             HStack(spacing: 8) {
                 StatusDot(color: style.dot)
-                RepoAvatarView(name: session.displayName, size: 14, colorIndex: colorIndex)
+                SessionAvatarView(name: session.displayName, kind: session.kind, size: 14, colorIndex: colorIndex)
                 Text(session.displayName)
                     .font(Theme.chrome(12, .medium))
                     .lineLimit(1)
@@ -516,7 +521,7 @@ private struct PaneHeader: View {
                         .truncationMode(.middle)
                 }
                 Spacer(minLength: 8)
-                Text(SessionText.stateLabel(session.status))
+                Text(SessionText.stateLabel(session.status, kind: session.kind))
                     .font(Theme.chrome(12))
                     .foregroundStyle(style.pillForeground)
                     .lineLimit(1)

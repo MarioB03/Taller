@@ -260,4 +260,10 @@ import Testing
         reg.reorder(to: [b.id, b.id])
         #expect(reg.records.map(\.id) == [a.id, b.id])
     }
+
+    @Test func addNewConTipo() {
+        var reg = SessionRegistry()
+        #expect(reg.addNew(path: "/tmp/x", kind: .terminal).kind == .terminal)
+        #expect(reg.addNew(path: "/tmp/x").kind == .claude)
+    }
 }

@@ -3,15 +3,16 @@ import TallerCore
 
 /// Crear y quitar worktrees de git con su sesión.
 extension AppModel {
-    /// Crea un worktree del repo de la sesión y abre una sesión en él. Devuelve el error de git
-    /// para mostrarlo, o `nil` si fue bien.
-    func createWorktree(from id: UUID, branch: String) async -> String? {
+    /// Crea un worktree del repo de la sesión y abre en él una sesión de `kind` (Claude Code o
+    /// terminal). Devuelve el error de git para mostrarlo, o `nil` si fue bien.
+    func createWorktree(from id: UUID, branch: String, kind: SessionKind = .claude) async -> String? {
         guard let s = session(id) else { return "La sesión ya no existe." }
         switch await GitWorktree.create(repoPath: s.record.path, branch: branch) {
         case .success(let path):
-            let newID = openFolder(URL(fileURLWithPath: path, isDirectory: true), remember: false, parent: id)
-            // Los mismos argumentos de Claude Code que el repo de origen.
-            if let args = claudeArguments(for: id) {
+            let newID = openFolder(URL(fileURLWithPath: path, isDirectory: true), kind: kind,
+                                   remember: false, parent: id)
+            // Los mismos argumentos de Claude Code que el repo de origen; una terminal no lleva.
+            if kind == .claude, let args = claudeArguments(for: id) {
                 setClaudeArguments(args, for: newID)
             }
             return nil

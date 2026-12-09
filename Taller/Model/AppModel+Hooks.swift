@@ -28,7 +28,8 @@ extension AppModel {
 
     private func handle(_ envelope: HookEnvelope) {
         // Siempre por TALLER_SESSION_ID, nunca por el session_id de Claude Code.
-        guard let s = session(envelope.tallerSessionID),
+        // Una terminal ignora los hooks (llegarían si se lanza `claude` a mano dentro de ella).
+        guard let s = session(envelope.tallerSessionID), s.kind.followsClaudeStatus,
               let event = HookEvent.parse(event: envelope.event, payload: envelope.payload) else { return }
         let id = s.id
         // Antes de `setStatus`: el aviso del sistema ya sale con los botones del permiso.
@@ -100,7 +101,7 @@ extension AppModel {
         guard let s = session(id) else { return }
         s.shellExited = true
         setStatus(s, s.status.reduce(.processExited, now: Date()))
-        setClaudeWasRunning(false, id: id)
+        if s.kind == .claude { setClaudeWasRunning(false, id: id) }
     }
 
     func setClaudeWasRunning(_ value: Bool, id: UUID) {
@@ -110,7 +111,9 @@ extension AppModel {
     }
 
     /// Único punto donde cambia el estado por eventos: compara antes y después para avisar.
+    /// Una terminal no cambia nunca por aquí (ni hooks ni teclas): nunca espera ni avisa.
     func setStatus(_ s: SessionModel, _ new: SessionStatus) {
+        guard s.kind.followsClaudeStatus else { return }
         let old = s.status
         guard old != new else { return }
         s.status = new

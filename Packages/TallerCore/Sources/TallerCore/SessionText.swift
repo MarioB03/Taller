@@ -4,7 +4,10 @@ import Foundation
 public enum SessionText {
     /// Línea de actividad de cada fila de la barra lateral. `waitingSince` es cuándo pasó a
     /// esperar respuesta: a partir del primer minuto se añade "· hace N min".
-    public static func activity(_ status: SessionStatus, now: Date, waitingSince: Date? = nil) -> String {
+    /// Una terminal ya lanzada dice "Terminal" en lugar del estado de Claude Code.
+    public static func activity(_ status: SessionStatus, now: Date, waitingSince: Date? = nil,
+                                kind: SessionKind = .claude) -> String {
+        if let label = terminalLabel(status, kind: kind) { return label }
         if case .waiting(let message) = status, let waitingSince {
             let minutes = Int(max(0, now.timeIntervalSince(waitingSince)) / 60)
             guard minutes >= 1 else { return message }
@@ -27,14 +30,22 @@ public enum SessionText {
     }
 
     /// Texto de la píldora de estado (barra superior, cabeceras de panel y ⌘K).
-    public static func stateLabel(_ status: SessionStatus) -> String {
-        switch status {
+    public static func stateLabel(_ status: SessionStatus, kind: SessionKind = .claude) -> String {
+        if let label = terminalLabel(status, kind: kind) { return label }
+        return switch status {
         case .notStarted: "Sin abrir"
         case .idle: "Listo"
         case .working: "Trabajando"
         case .waiting: "Esperando tu respuesta"
         case .claudeExited: "Claude Code cerrado"
         }
+    }
+
+    /// "Terminal" para una terminal ya lanzada (sin abrir sigue siendo "Sin abrir"); `nil` para
+    /// una sesión de Claude Code.
+    private static func terminalLabel(_ status: SessionStatus, kind: SessionKind) -> String? {
+        guard kind == .terminal, status != .notStarted else { return nil }
+        return "Terminal"
     }
 
     /// Tiempo transcurrido como `m:ss` (los minutos no se limitan a 59).

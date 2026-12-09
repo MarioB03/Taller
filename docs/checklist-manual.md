@@ -285,6 +285,49 @@ Atajos y pantalla vacía
 - [ ] Sin ninguna sesión y sin carpetas recientes, la pantalla vacía muestra solo la invitación a abrir una carpeta, sin lista.
 - [ ] Sin ninguna sesión y con carpetas recientes, la pantalla vacía las lista; un clic en una abre sesión en esa carpeta.
 
+## Sesiones de terminal
+
+Paleta (⌘N)
+
+- [ ] La paleta de nueva sesión muestra arriba el selector *Claude Code | Terminal*, y cada vez que se abre empieza en *Claude Code*.
+- [ ] Con *Terminal* elegido, el pie de la paleta dice "↵ Abrir terminal"; con *Claude Code*, "↵ Abrir con Claude".
+- [ ] Hacer clic en el selector no quita el foco al campo de búsqueda: sigue filtrando al escribir y las flechas y ↵ siguen funcionando.
+- [ ] Con *Terminal* elegido, una carpeta de la lista, *Otra carpeta…* y la opción worktree (⌘↵) abren una terminal, no Claude Code.
+- [ ] La hoja del worktree dice "una terminal" cuando se ha elegido *Terminal*.
+- [ ] Tras cerrar la paleta, la siguiente vez vuelve a *Claude Code*, también si se abrió desde *Nueva terminal…*.
+
+Otros accesos
+
+- [ ] La pantalla vacía ofrece *Nueva sesión de Claude…* y *Nueva terminal…*; el segundo abre la paleta ya en *Terminal*.
+- [ ] ⌘K › *Nueva terminal…* abre la paleta en *Terminal*.
+- [ ] Clic derecho en cualquier sesión › *Abrir terminal aquí* abre una terminal en su carpeta.
+- [ ] Desde una sesión en un worktree, *Abrir terminal aquí* abre la terminal en la carpeta del worktree, no en la del repo principal.
+- [ ] La terminal abierta así se anida bajo la sesión de origen en la barra lateral.
+
+Aspecto
+
+- [ ] Una sesión de terminal muestra el símbolo `terminal` (no el avatar de Claude) en la fila de la barra lateral, la barra superior, la cabecera del panel, la capa de soltar para dividir y ⌘K.
+- [ ] El símbolo toma el color de la sesión; cambiar o quitar el color lo actualiza en esos cinco sitios.
+- [ ] La etiqueta de estado de la terminal es "Terminal".
+
+Sin funciones de Claude Code
+
+- [ ] En una terminal no aparecen *Conversaciones*, *Argumentos de Claude Code…*, *Abrir Claude Code*, retomar, prompts rápidos ni órdenes rápidas.
+- [ ] Una terminal nunca entra en *Necesitan tu atención*, ni siquiera tras pulsar teclas o con salida en pantalla.
+- [ ] ⌘⇧A y la insignia del Dock no cuentan las terminales, tampoco tras pulsar teclas en ellas.
+
+Reabrir
+
+- [ ] Cerrar y volver a abrir Taller con una terminal abierta la reabre como shell (nunca `claude --continue`) en su carpeta.
+- [ ] Tras escribir `exit`, *Reabrir* vuelve a abrir el shell.
+- [ ] Una sesión de Claude Code en la misma carpeta que una terminal conserva su `--continue` al reabrir Taller.
+
+Como las demás sesiones
+
+- [ ] Una terminal se puede fijar, cambiar de color, arrastrar para reordenar y soltar en una mitad para dividir la pantalla.
+- [ ] En pantalla dividida, cada panel de terminal tiene su × y la línea divisoria funciona igual.
+- [ ] Un `sessions.json` anterior a esta versión carga y todas sus sesiones se abren como Claude Code.
+
 ## Actualizaciones
 
 - [ ] Ajustes muestra la versión instalada (`Versión 1.8 (8)`).
