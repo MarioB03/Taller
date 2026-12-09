@@ -45,6 +45,12 @@ struct SessionRow: View {
             }
             .buttonStyle(.plain)
             .help(helpText)
+            // El triángulo solo se ve al pasar el ratón: VoiceOver pliega desde aquí.
+            .accessibilityActions {
+                if let key = headGroupKey {
+                    Button(groupToggleTitle) { model.toggleGroup(key) }
+                }
+            }
             if let permission = session.pendingPermission {
                 permissionBar(permission)
             }
@@ -71,6 +77,9 @@ struct SessionRow: View {
             }
             Divider()
             SessionStyleMenu(model: model, id: session.id)
+            if let key = headGroupKey {
+                Button(groupToggleTitle) { model.toggleGroup(key) }
+            }
             Divider()
             Button("Cerrar sesión") { actions.requestClose(session.id) }
             if session.git?.isLinkedWorktree == true {
@@ -94,7 +103,12 @@ struct SessionRow: View {
         .offset(x: -1, y: 6)
         .opacity(hovering || collapsed ? 1 : 0)
         .help(collapsed ? "Mostrar las sesiones del mismo repo" : "Ocultar las sesiones del mismo repo")
-        .accessibilityLabel(collapsed ? "Desplegar grupo" : "Plegar grupo")
+        .accessibilityLabel(groupToggleTitle)
+    }
+
+    /// Plegar o desplegar el grupo: en el triángulo, el menú contextual y VoiceOver.
+    private var groupToggleTitle: String {
+        isCollapsed ? "Desplegar grupo" : "Plegar grupo"
     }
 
     /// Ayuda de la fila: el título completo y el último prompt (la fila los corta a una línea).
