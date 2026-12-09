@@ -165,7 +165,7 @@ struct ProjectHeader: View {
     private var background: Color {
         if section.collapsed {
             let hidden = { (id: UUID?) in id.map { section.sessions.contains($0) && !waiting.contains($0) } ?? false }
-            if hidden(model.selectedID) { return Theme.selectedRow }
+            if hidden(model.selectedID) { return Theme.sidebarSelectedRow }
             if hidden(model.secondary?.id) { return Theme.secondarySelectedRow }
         }
         return hovering ? Theme.hoverFill : .clear

@@ -54,8 +54,10 @@ enum Theme {
     static let searchBackground = Color(dark: 0x18191D, light: 0xFFFFFF)
     static let footerButtonBackground = Color(dark: 0x1B1D21, light: 0xE9EBEE)
     static let chipBackground = Color(dark: 0x17191D, light: 0xECEEF1)
-    /// Selección plana con el acento, como la de las barras laterales de macOS (sin borde).
-    static let selectedRow = accent.opacity(0.18)
+    /// Selección plana y neutra, como la de las barras laterales de macOS (sin borde).
+    static let selectedRow = Color(dark: 0xFFFFFF, light: 0x000000).opacity(0.09)
+    /// Sesión seleccionada en la barra lateral (fila o cabecera de su proyecto plegado): el acento.
+    static let sidebarSelectedRow = accent.opacity(0.18)
     /// La sesión del panel derecho de la pantalla dividida: el mismo acento, más tenue.
     static let secondarySelectedRow = accent.opacity(0.08)
     static let selectedRowBorder = Color(dark: 0x30456B, light: 0xA8BFE8)

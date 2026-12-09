@@ -255,7 +255,7 @@ struct SessionRow: View {
 
     /// Seleccionada: el acento. Panel derecho: el mismo, más tenue. Si no, el de pasar el ratón.
     private var rowBackground: Color {
-        if isSelected { return Theme.selectedRow }
+        if isSelected { return Theme.sidebarSelectedRow }
         if isSecondary { return Theme.secondarySelectedRow }
         return hovering ? Theme.hoverFill : .clear
     }

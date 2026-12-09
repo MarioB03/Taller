@@ -194,7 +194,7 @@ struct SidebarView: View {
                     .foregroundStyle(Theme.text)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
-                    .background(Theme.selectedRow, in: RoundedRectangle(cornerRadius: 8))
+                    .background(Theme.sidebarSelectedRow, in: RoundedRectangle(cornerRadius: 8))
             }
             .dropDestination(for: ProjectHeaderDrag.self) { items, _ in
                 projectDropHover = nil
@@ -253,7 +253,7 @@ struct SidebarView: View {
                     .foregroundStyle(Theme.text)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
-                    .background(Theme.selectedRow, in: RoundedRectangle(cornerRadius: 8))
+                    .background(Theme.sidebarSelectedRow, in: RoundedRectangle(cornerRadius: 8))
             }
     }
 
