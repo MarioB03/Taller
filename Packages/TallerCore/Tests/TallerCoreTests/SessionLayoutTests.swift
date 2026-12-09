@@ -22,6 +22,70 @@ import Testing
         #expect(SessionLayout.nextWaiting(after: nil, order: [], waiting: [a]) == nil)
     }
 
+    // MARK: splitDrop
+
+    func drop(_ dragged: UUID, _ side: PaneSide, selected: UUID?, secondary: UUID? = nil,
+              isSplit: Bool = false, order: [UUID], waiting: Set<UUID> = []) -> [UUID]? {
+        SessionLayout.splitDrop(dragged: dragged, side: side, selected: selected, secondary: secondary,
+                                isSplit: isSplit, order: order, waiting: waiting)
+            .map { [$0.primary, $0.secondary] }
+    }
+
+    @Test func dividirSinPantallaDivididaConOtraSesion() {
+        #expect(drop(b, .right, selected: a, order: [a, b, c]) == [a, b])
+        #expect(drop(b, .left, selected: a, order: [a, b, c]) == [b, a])
+    }
+
+    @Test func dividirConLaQueYaSeVe() {
+        #expect(drop(a, .left, selected: a, order: [a, b, c], waiting: [c]) == [a, c])
+        #expect(drop(a, .right, selected: a, order: [a, b, c], waiting: [c]) == [c, a])
+    }
+
+    @Test func sustituirConPantallaDividida() {
+        #expect(drop(c, .right, selected: a, secondary: b, isSplit: true, order: [a, b, c]) == [a, c])
+        #expect(drop(c, .left, selected: a, secondary: b, isSplit: true, order: [a, b, c]) == [c, b])
+    }
+
+    @Test func intercambiarSiYaEstaEnLaOtraMitad() {
+        #expect(drop(b, .left, selected: a, secondary: b, isSplit: true, order: [a, b, c]) == [b, a])
+        #expect(drop(a, .right, selected: a, secondary: b, isSplit: true, order: [a, b, c]) == [b, a])
+    }
+
+    @Test func mismaMitadNoCambia() {
+        #expect(drop(a, .left, selected: a, secondary: b, isSplit: true, order: [a, b, c]) == [a, b])
+        #expect(drop(b, .right, selected: a, secondary: b, isSplit: true, order: [a, b, c]) == [a, b])
+    }
+
+    @Test func divididaConSeleccionadaIgualASecundariaSeTrataComoSinDividir() {
+        let r = drop(c, .right, selected: a, secondary: a, isSplit: true, order: [a, b, c])
+        #expect(r == [a, c])
+        #expect(r?[0] != r?[1])
+    }
+
+    @Test func divididaSinSecundariaSeTrataComoSinDividir() {
+        let r = drop(c, .left, selected: a, secondary: nil, isSplit: true, order: [a, b, c])
+        #expect(r == [c, a])
+        #expect(r?[0] != r?[1])
+    }
+
+    @Test func soltadaQueNoEstaEnElOrdenNuncaRepiteIdEnLosPaneles() {
+        let fuera = UUID()
+        for side in [PaneSide.left, .right] {
+            for r in [
+                drop(fuera, side, selected: a, order: [a, b]),
+                drop(fuera, side, selected: a, secondary: b, isSplit: true, order: [a, b]),
+                drop(fuera, side, selected: nil, order: [a, b]),
+            ] {
+                if let r { #expect(r[0] != r[1]) }
+            }
+        }
+    }
+
+    @Test func unaSolaSesionNoDivide() {
+        #expect(drop(a, .left, selected: a, order: [a]) == nil)
+        #expect(drop(a, .right, selected: nil, order: [a]) == nil)
+    }
+
     // MARK: secondary
 
     @Test func secundariaEsLaPrimeraEsperandoDistintaDeLaSeleccionada() {
@@ -115,38 +179,6 @@ import Testing
         #expect(!SessionLayout.closeNeedsConfirmation(.waiting(message: "m")))
         #expect(!SessionLayout.closeNeedsConfirmation(.notStarted))
         #expect(!SessionLayout.closeNeedsConfirmation(.claudeExited))
-    }
-
-    // MARK: moveOffsets (arrastrar en la barra lateral)
-
-    /// Registro con `n` sesiones; aplica el movimiento calculado y devuelve el orden nuevo
-    /// como índices del orden original.
-    private func reorder(_ n: Int, moving: Int, onto: Int) throws -> [Int] {
-        var reg = SessionRegistry()
-        let ids = (0..<n).map { reg.add(path: "/tmp/mv-\($0)").record.id }
-        let m = try #require(SessionLayout.moveOffsets(moving: ids[moving], onto: ids[onto], order: ids))
-        reg.move(fromOffsets: m.fromOffsets, toOffset: m.toOffset)
-        return reg.records.map { r in ids.firstIndex(of: r.id)! }
-    }
-
-    @Test func arrastrarHaciaArribaQuedaEnElSitioDelDestino() throws {
-        #expect(try reorder(4, moving: 3, onto: 1) == [0, 3, 1, 2])
-    }
-
-    @Test func arrastrarHaciaAbajoQuedaEnElSitioDelDestino() throws {
-        #expect(try reorder(4, moving: 0, onto: 2) == [1, 2, 0, 3])
-    }
-
-    @Test func arrastrarAlUltimoLoDejaAlFinal() throws {
-        #expect(try reorder(3, moving: 0, onto: 2) == [1, 2, 0])
-        #expect(try reorder(3, moving: 2, onto: 0) == [2, 0, 1])
-    }
-
-    @Test func arrastrarSobreSiMismaODesconocidaNoHaceNada() {
-        let ids = (0..<3).map { _ in UUID() }
-        #expect(SessionLayout.moveOffsets(moving: ids[1], onto: ids[1], order: ids) == nil)
-        #expect(SessionLayout.moveOffsets(moving: UUID(), onto: ids[1], order: ids) == nil)
-        #expect(SessionLayout.moveOffsets(moving: ids[1], onto: UUID(), order: ids) == nil)
     }
 
     // MARK: closeCommand (⌘W)

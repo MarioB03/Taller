@@ -122,12 +122,16 @@ enum Theme {
 
     // MARK: Medidas
 
-    static let sidebarWidth: CGFloat = 272
     static let toolbarHeight: CGFloat = 52
     static let paneHeaderHeight: CGFloat = 34
     static let focusLineHeight: CGFloat = 2
     /// Hueco para los botones de la ventana sobre la barra lateral.
     static let trafficLightsHeight: CGFloat = 44
+    /// Margen izquierdo de la barra superior con la barra lateral plegada: deja sitio a los
+    /// botones de la ventana.
+    static let trafficLightsWidth: CGFloat = 78
+    /// Zona de arrastre del borde derecho de la barra lateral.
+    static let sidebarHandleWidth: CGFloat = 6
 
     // MARK: Tipos
 
@@ -163,8 +167,15 @@ enum Theme {
         AvatarColors(background: Color(dark: 0x1B2E1F, light: 0xDCF0E0), foreground: Color(dark: 0x9AD9A6, light: 0x2A6A37)),
     ]
 
-    static func avatar(for name: String) -> AvatarColors {
-        avatarPalette[RepoAvatar.paletteIndex(name) % avatarPalette.count]
+    /// Nombre de cada tono de `avatarPalette`, en el mismo orden (menú Color).
+    static let avatarColorNames = ["Azul", "Turquesa", "Violeta", "Ámbar", "Rosa", "Verde"]
+
+    /// Colores del avatar: el elegido para la sesión o, sin elegir (`nil`), uno por nombre.
+    static func avatar(for name: String, colorIndex: Int?) -> AvatarColors {
+        if let colorIndex, avatarPalette.indices.contains(colorIndex) {
+            return avatarPalette[colorIndex]
+        }
+        return avatarPalette[RepoAvatar.paletteIndex(name) % avatarPalette.count]
     }
 
     // MARK: Estados
@@ -242,9 +253,11 @@ extension NSColor {
 struct RepoAvatarView: View {
     let name: String
     var size: CGFloat = 30
+    /// Color elegido para la sesión; `nil` lo elige por nombre.
+    var colorIndex: Int? = nil
 
     var body: some View {
-        let colors = Theme.avatar(for: name)
+        let colors = Theme.avatar(for: name, colorIndex: colorIndex)
         Text(RepoAvatar.initials(name))
             .font(Theme.mono(size * 0.37, .semibold))
             .foregroundStyle(colors.foreground)

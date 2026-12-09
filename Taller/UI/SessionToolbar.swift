@@ -6,6 +6,10 @@ struct SessionToolbar: View {
     let session: SessionModel
     let isSplit: Bool
     let sessionCount: Int
+    /// Color elegido para el avatar; `nil` es el automático.
+    var colorIndex: Int? = nil
+    /// Barra lateral plegada: se deja el hueco de los botones de la ventana a la izquierda.
+    var sidebarCollapsed = false
     let actions: AppActions
 
     /// Sesión en la que hay un `/clear` pendiente de confirmar (el diálogo la recuerda aunque
@@ -20,9 +24,13 @@ struct SessionToolbar: View {
     var body: some View {
         HStack(spacing: 16) {
             HStack(spacing: 14) {
-                Text(session.displayName)
-                    .font(Theme.chrome(14, .semibold))
-                    .lineLimit(1)
+                HStack(spacing: 8) {
+                    SidebarToggleButton(collapsed: sidebarCollapsed, action: actions.toggleSidebar)
+                    RepoAvatarView(name: session.displayName, size: 16, colorIndex: colorIndex)
+                    Text(session.displayName)
+                        .font(Theme.chrome(14, .semibold))
+                        .lineLimit(1)
+                }
                 if let git = session.git {
                     branchChip(git.branch, worktree: git.isLinkedWorktree)
                     Button(action: actions.toggleChanges) {
@@ -66,7 +74,8 @@ struct SessionToolbar: View {
                 .disabled(session.folderMissing)
             }
         }
-        .padding(.leading, 20)
+        // El botón de la barra lateral ya trae su margen interior.
+        .padding(.leading, sidebarCollapsed ? Theme.trafficLightsWidth : 12)
         .padding(.trailing, 12)
         .frame(height: Theme.toolbarHeight)
     }
@@ -179,6 +188,19 @@ struct SessionToolbar: View {
         isOn: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
+        ToolbarIconButton(symbol: symbol, label: label, help: help, isOn: isOn, action: action)
+    }
+}
+
+/// Botón de icono de la barra superior: sin borde, con fondo al pasar el ratón.
+struct ToolbarIconButton: View {
+    let symbol: String
+    let label: String
+    let help: String
+    var isOn = false
+    let action: () -> Void
+
+    var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 13))
@@ -191,5 +213,16 @@ struct SessionToolbar: View {
         .help(help)
         .accessibilityLabel(label)
         .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// Botón `sidebar.left` que pliega y despliega la barra lateral (⌃⌘S).
+struct SidebarToggleButton: View {
+    let collapsed: Bool
+    let action: () -> Void
+
+    var body: some View {
+        let title = collapsed ? "Mostrar barra lateral" : "Ocultar barra lateral"
+        ToolbarIconButton(symbol: "sidebar.left", label: title, help: title + " ⌃⌘S", action: action)
     }
 }

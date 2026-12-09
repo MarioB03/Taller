@@ -82,6 +82,13 @@ private struct TallerCommands: Commands {
                 .keyboardShortcut("g", modifiers: [.command, .shift])
         }
 
+        // Menú Visualización: la barra lateral, en el sitio estándar de macOS.
+        CommandGroup(replacing: .sidebar) {
+            Button(actions.window.sidebarCollapsed ? "Mostrar barra lateral" : "Ocultar barra lateral",
+                   action: actions.toggleSidebar)
+                .keyboardShortcut("s", modifiers: [.command, .control])
+        }
+
         // Menú Visualización: tamaño de letra de las terminales.
         CommandGroup(after: .toolbar) {
             Button("Aumentar texto") { model.adjustFontSize(by: 1) }
@@ -94,6 +101,12 @@ private struct TallerCommands: Commands {
             Button(actions.window.statsOpen ? "Volver a las sesiones" : "Estadísticas", action: actions.toggleStats)
                 .keyboardShortcut("u", modifiers: [.command, .shift])
             Divider()
+        }
+
+        // Menú Ayuda, además de lo que ponga el sistema.
+        CommandGroup(after: .help) {
+            Button("Atajos de teclado", action: actions.toggleShortcuts)
+                .keyboardShortcut("/")
         }
 
         CommandMenu("Sesión") {
@@ -124,6 +137,13 @@ private struct TallerCommands: Commands {
                 if let id = actions.focusedID { actions.newWorktree(from: id) }
             }
             .disabled(!actions.window.isVisible || actions.focused?.git == nil)
+            if let id = actions.focusedID {
+                SessionStyleMenu(model: model, id: id)
+                    .disabled(!actions.window.isVisible)
+            } else {
+                Button("Fijar arriba") {}.disabled(true)
+                Menu("Color") {}.disabled(true)
+            }
             Divider()
             Button("Panel izquierdo") { actions.focus(.primary) }
                 .keyboardShortcut("[")

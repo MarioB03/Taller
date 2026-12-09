@@ -21,6 +21,9 @@ final class SessionModel: Identifiable {
     @ObservationIgnored var toolsInFlight = 0
     @ObservationIgnored var answeredSinceToolStart = false
     var git: GitInfo?
+    /// Clave del repo (`GitInfo.commonDir`) para anidar en la barra las sesiones del mismo repo.
+    /// `nil` sin git o hasta que llega la primera inspección. No se guarda. Lo mantiene `AppModel`.
+    var repoKey: String?
     /// Sube cada vez que termina una comprobación de git (tras cada herramienta, cada `Stop` y
     /// cada 10 s si está a la vista): el panel de cambios se recarga con ella aunque los totales
     /// de `git` no cambien.

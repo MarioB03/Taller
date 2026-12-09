@@ -193,6 +193,75 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 - [ ] Clic derecho › *Argumentos de Claude Code…* (p. ej. `--model opus`) se aplica la próxima vez que se abre Claude Code.
 - [ ] Ajustes › Mostrar en Finder abre la carpeta de `taller.log`.
 
+## Barra lateral (v1.9)
+
+Plegado y ancho
+
+- [ ] Con una sesión trabajando (Claude Code escribiendo), arrastrar el borde de la barra lateral: la terminal se redibuja una sola vez al soltar, sin parpadear ni reflujar el texto mientras se arrastra.
+- [ ] Plegar y desplegar con ⌃⌘S (y desde el menú) con una sesión trabajando: la animación es fluida y la terminal queda bien dibujada, sin líneas rotas ni tamaño erróneo.
+- [ ] Doble clic en el borde vuelve al ancho por defecto; ⌃⌘S sobre una barra ya plegada la despliega con el ancho que tenía.
+- [ ] El borde de 6 pt admite a la vez el arrastre y el doble clic: arrastrar no dispara el doble clic y un doble clic rápido no mueve el ancho.
+- [ ] El ancho elegido y el estado plegado se conservan al cerrar y volver a abrir Taller.
+- [ ] Con la barra plegada y sin ninguna sesión abierta, el botón de la barra lateral (`sidebar.left`) sigue en la barra superior y la despliega.
+
+Anidado, fijadas y números
+
+- [ ] Un worktree de un repo con otra sesión del mismo repo abierta aparece anidado bajo ella (sangría y triángulo); un repo sin git o cuyo `rev-parse` falla va suelto, nunca anidado con otro.
+- [ ] Fijar una sesión (clic derecho o menú *Sesión*) la sube a *Fijadas*; ⌘1…⌘9 siguen el orden visible: fijadas primero, luego por repo.
+- [ ] Una sesión que entra en *Necesitan tu atención* y vuelve a salir no cambia en ningún momento los números ⌘1…⌘9 de las demás.
+- [ ] Madre de un grupo en espera: en *Sesiones* la primera hija hace de cabeza (con `+N` si el grupo está plegado) y ninguna hija queda sangrada bajo una madre ausente.
+- [ ] Cerrar la madre de un grupo: la siguiente hija pasa a madre; un grupo que queda con una sola sesión pierde el triángulo y la sangría.
+- [ ] Plegar un grupo con una hija seleccionada: la selección pasa a la madre y la terminal con foco no queda oculta.
+- [ ] El triángulo de plegar es fácil de acertar con el ratón (la zona de clic es mayor que el dibujo) y un clic en él no selecciona la fila.
+- [ ] Tras fijar o cambiar el color de una sesión, el menú *Sesión* de la barra de menús ya refleja el cambio sin tener que reabrir la app.
+- [ ] Clic derecho en la cabeza de un grupo › *Plegar grupo* / *Desplegar grupo* hace lo mismo que el triángulo; en una hija o en una sesión suelta no aparece. Con VoiceOver, la acción *Plegar grupo* de la fila también pliega.
+- [ ] Los grupos plegados siguen plegados al cerrar y volver a abrir Taller.
+- [ ] Ir a una hija oculta (por ⌘K, el aviso, el menú de la barra de menús o ⌘⇧A) despliega su grupo y la deja seleccionada a la vista.
+- [ ] Con tres sesiones de dos repos esperando (registro A y C del mismo repo, B de otro), *Necesitan tu atención*, ⌘K y el menú de la barra de menús las listan en el orden de la barra (A, C, B), y ⌘⇧A desde A va a C.
+
+Arrastrar
+
+- [ ] Arrastrar una madre mueve el grupo entero (madre e hijas) dentro de su bloque.
+- [ ] Arrastrar una hija la reordena dentro de su grupo; si queda la primera, pasa a madre y la anterior madre a hija.
+- [ ] Con la madre en espera, arrastrar la cabeza provisional (la primera hija) mueve el grupo entero.
+- [ ] Soltar entre *Fijadas* y *Sesiones*, o una hija fuera de su grupo, no cambia nada (ni el orden ni los números ⌘1…⌘9).
+
+Arrastrar sesiones
+
+- [ ] Al reordenar aparece una línea de inserción (con un punto al inicio) en el hueco exacto donde caerá la sesión: encima de la fila destino si sube, debajo si baja. Comprobarlo subiendo y bajando.
+- [ ] Arrastrando una madre (o una sesión suelta) sobre un grupo, la línea va en el límite del grupo, no entre sus filas.
+- [ ] La fila arrastrada, y las hijas visibles si es una madre, quedan atenuadas mientras dura el arrastre.
+- [ ] Sobre un destino no válido (otro bloque, una hija fuera de su grupo, la misma fila) no hay línea.
+- [ ] Al soltar, el cambio de orden se anima (unos 0,2 s).
+- [ ] Al reordenar una hija, la línea empieza en la columna de las madres (no respeta la sangría): anotar si molesta.
+- [ ] Si durante el arrastre una sesión pasa a esperar, la línea puede quedarse donde estaba hasta mover el cursor a otra fila (comportamiento conocido).
+- [ ] Con dos o más sesiones, al empezar a arrastrar una sesión aparece sobre la zona de terminales la capa con las mitades *Izquierda* y *Derecha*; la mitad bajo el cursor se resalta con el avatar, el nombre y "Soltar a la izquierda" / "Soltar a la derecha", y la otra queda tenue.
+- [ ] Con una sola sesión abierta no aparece la capa.
+- [ ] Sin pantalla dividida, soltar otra sesión en una mitad: divide; la soltada ocupa esa mitad y la que se veía pasa a la otra.
+- [ ] Sin pantalla dividida, soltar la sesión que ya se ve: ocupa esa mitad y la otra es la primera en espera o, si no hay, la siguiente.
+- [ ] Con pantalla dividida, soltar otra sesión en una mitad: sustituye a la de esa mitad.
+- [ ] Con pantalla dividida, soltar en una mitad la sesión que está en la otra: se intercambian.
+- [ ] Con pantalla dividida, soltar en una mitad la sesión que ya está en ella: no cambia nada.
+- [ ] Tras soltar, el foco del teclado queda en la mitad donde se soltó.
+- [ ] Arrastrar una sesión desde *Necesitan tu atención* al centro la divide igual; reordenar desde ahí sigue sin ser posible.
+- [ ] Con Estadísticas abiertas, soltar en una mitad cierra Estadísticas y deja la pantalla dividida.
+- [ ] Con el panel de cambios superpuesto (ventana estrecha), la capa de dividir lo cubre y se puede soltar en la mitad derecha.
+- [ ] Después de arrastrar sesiones, arrastrar un fichero de Finder o una imagen a la terminal sigue pegando su ruta como antes (la capa no aparece ni interfiere).
+
+Color
+
+- [ ] Clic derecho › *Color*: las muestras del submenú se ven en color, no en monocromo (plantilla del sistema).
+- [ ] El color elegido se ve en los tres sitios: fila de la barra lateral, barra de herramientas de la sesión y cabecera del panel secundario (split).
+- [ ] Quitar el color deja los tres sitios con el aspecto normal; el color se conserva tras reabrir Taller.
+
+Atajos y pantalla vacía
+
+- [ ] ⌘/ abre la hoja de atajos con todos los atajos agrupados y se cierra con Esc o al volver a pulsar ⌘/.
+- [ ] ⌘/ (⇧⌘7 en teclado español) abre la hoja de atajos.
+- [ ] ⌘K › *Atajos de teclado* abre la misma hoja; en la pantalla vacía, el enlace *Ver atajos ⌘/* también.
+- [ ] Sin ninguna sesión y sin carpetas recientes, la pantalla vacía muestra solo la invitación a abrir una carpeta, sin lista.
+- [ ] Sin ninguna sesión y con carpetas recientes, la pantalla vacía las lista; un clic en una abre sesión en esa carpeta.
+
 ## Actualizaciones
 
 - [ ] Ajustes muestra la versión instalada (`Versión 1.8 (8)`).

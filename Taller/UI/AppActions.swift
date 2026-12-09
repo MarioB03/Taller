@@ -20,6 +20,7 @@ struct AppActions {
     func dismissOverlays() {
         window.paletteOpen = false
         window.newSessionOpen = false
+        window.shortcutsOpen = false
     }
 
     func select(_ id: UUID) {
@@ -110,6 +111,7 @@ struct AppActions {
     /// muestra y lo abre en la siguiente vuelta del bucle, cuando ya es la ventana clave.
     func newSession() {
         window.paletteOpen = false
+        window.shortcutsOpen = false
         window.findOpen = false
         showWindowIfHidden()
         // En la siguiente vuelta: con la ventana ya clave y ⌘K (y su monitor de teclado) cerrado.
@@ -158,6 +160,30 @@ struct AppActions {
         if !model.isSplit { window.focusedPane = .primary }
     }
 
+    /// Sesión que se arrastra desde la barra, si hay con qué dividir: mientras tanto se pinta la
+    /// capa para soltarla en una mitad. Solo existe durante ese arrastre, así que arrastrar
+    /// ficheros o imágenes sigue llegando a la terminal.
+    var splitDropSession: SessionModel? {
+        guard model.sessions.count >= 2, let id = window.draggingSession else { return nil }
+        return model.session(id)
+    }
+
+    /// Soltar una sesión de la barra en una mitad de la zona de terminales: divide la pantalla
+    /// con ella en esa mitad y le da el teclado. Devuelve `true` si se ha aplicado.
+    @discardableResult
+    func dropForSplit(_ id: UUID, side: PaneSide) -> Bool {
+        window.draggingSession = nil
+        guard let split = model.splitDrop(id, side: side),
+              model.applySplit(primary: split.primary, secondary: split.secondary)
+        else { return false }
+        window.focusedPane = side == .left ? .primary : .secondary
+        window.statsOpen = false
+        dismissOverlays()
+        // Como al cambiar de sesión: el foco va a la mitad soltada, no a la búsqueda.
+        window.findOpen = false
+        return true
+    }
+
     /// ⌘K. Con la ventana cerrada, la muestra y abre ⌘K en la siguiente vuelta del bucle,
     /// cuando ya es la ventana clave (el monitor de teclado de ⌘K se ata a ella).
     func togglePalette() {
@@ -172,6 +198,25 @@ struct AppActions {
         if window.paletteOpen {
             window.findOpen = false
             window.newSessionOpen = false
+            window.shortcutsOpen = false
+        }
+    }
+
+    /// ⌘/: abre o cierra la hoja de atajos. Con la ventana cerrada, la muestra y la abre en la
+    /// siguiente vuelta del bucle, cuando ya es la ventana clave.
+    func toggleShortcuts() {
+        if showWindowIfHidden() {
+            let window = window
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { window.shortcutsOpen = true }
+            }
+            return
+        }
+        window.shortcutsOpen.toggle()
+        if window.shortcutsOpen {
+            window.paletteOpen = false
+            window.newSessionOpen = false
+            window.findOpen = false
         }
     }
 
@@ -194,9 +239,8 @@ struct AppActions {
             hasKeyWindow: key != nil
         ) {
         case .closeSession:
-            if window.paletteOpen || window.newSessionOpen {
-                window.paletteOpen = false
-                window.newSessionOpen = false
+            if window.paletteOpen || window.newSessionOpen || window.shortcutsOpen {
+                dismissOverlays()
                 return
             }
             guard let id = focusedID else { return }
@@ -303,6 +347,28 @@ struct AppActions {
     func toggleChanges() {
         guard windowIsVisible else { return }
         window.changesOpen.toggle()
+    }
+
+    /// ⌃⌘S y el botón de la barra superior: pliega o despliega la barra lateral. Durante la
+    /// animación las terminales no cambian de tamaño; se ajustan una vez al terminar.
+    func toggleSidebar() {
+        guard windowIsVisible else { return }
+        let window = window
+        window.sidebarAnimationID &+= 1
+        let animation = window.sidebarAnimationID
+        window.sidebarResizing = true
+        // Si entretanto se ha vuelto a pulsar (o se arrastra el borde), la que termina es la otra.
+        let finish = {
+            guard window.sidebarAnimationID == animation else { return }
+            window.sidebarResizing = false
+        }
+        withAnimation(.easeInOut(duration: 0.2)) {
+            window.sidebarCollapsed.toggle()
+        } completion: {
+            finish()
+        }
+        // Por si la completion de la animación no llega: las terminales no se quedan congeladas.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { finish() }
     }
 
     /// Estadísticas en la ventana principal, en lugar de las terminales. Con la ventana

@@ -77,7 +77,8 @@ struct GitInspectorTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         #expect(await GitInspector.check(at: dir) == .notRepo)
         try git(["init"], in: dir)
-        #expect(await GitInspector.check(at: dir) == .repo(GitInfo(branch: "main", files: 0, added: 0, deleted: 0)))
+        let common = dir.appendingPathComponent(".git").resolvingSymlinksInPath().path
+        #expect(await GitInspector.check(at: dir) == .repo(GitInfo(branch: "main", files: 0, added: 0, deleted: 0, commonDir: common)))
     }
 
     @Test func aplicarResultadoConservaSiNoDisponible() {
@@ -93,7 +94,8 @@ struct GitInspectorTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         try git(["init"], in: dir)
         let info = await GitInspector.inspect(at: dir)
-        #expect(info == GitInfo(branch: "main", files: 0, added: 0, deleted: 0))
+        let common = dir.appendingPathComponent(".git").resolvingSymlinksInPath().path
+        #expect(info == GitInfo(branch: "main", files: 0, added: 0, deleted: 0, commonDir: common))
     }
 
     @Test func conCommitYFicheroModificado() async throws {
@@ -106,7 +108,8 @@ struct GitInspectorTests {
         try git(["commit", "-m", "inicial"], in: dir)
         try "uno\ncuatro\ntres\ncinco\n".write(to: file, atomically: true, encoding: .utf8)
         let info = await GitInspector.inspect(at: dir)
-        #expect(info == GitInfo(branch: "main", files: 1, added: 2, deleted: 1))
+        let common = dir.appendingPathComponent(".git").resolvingSymlinksInPath().path
+        #expect(info == GitInfo(branch: "main", files: 1, added: 2, deleted: 1, commonDir: common))
     }
 
     @Test func headSeparadoDevuelveShaCorto() async throws {
@@ -121,6 +124,34 @@ struct GitInspectorTests {
         let info = await GitInspector.inspect(at: dir)
         #expect(info?.branch == sha)
         #expect(info?.files == 0)
+    }
+
+    @Test func repoYWorktreeCompartenClaveYCommonDir() async throws {
+        let base = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let repo = base.appendingPathComponent("repo")
+        try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+        try git(["init"], in: repo)
+        try "x\n".write(to: repo.appendingPathComponent("a.txt"), atomically: true, encoding: .utf8)
+        try git(["add", "."], in: repo)
+        try git(["commit", "-m", "inicial"], in: repo)
+        let worktree = base.appendingPathComponent("wt")
+        try git(["worktree", "add", "-b", "otra", worktree.path], in: repo)
+
+        let common = repo.appendingPathComponent(".git").resolvingSymlinksInPath().path
+        let repoKey = await GitInspector.repoKey(at: repo)
+        let worktreeKey = await GitInspector.repoKey(at: worktree)
+        #expect(repoKey == common)
+        #expect(worktreeKey == common)
+
+        guard case .repo(let repoInfo) = await GitInspector.check(at: repo),
+              case .repo(let worktreeInfo) = await GitInspector.check(at: worktree) else {
+            Issue.record("check no reconoce el repo o el worktree")
+            return
+        }
+        #expect(repoInfo.commonDir == common)
+        #expect(worktreeInfo.commonDir == common)
+        #expect(worktreeInfo.branch == "otra")
     }
 
     // MARK: tuberías heredadas por procesos que git deja vivos
@@ -195,5 +226,29 @@ struct GitInspectorTests {
             return
         }
         #expect(run.elapsed < .seconds(3))
+    }
+
+    // MARK: - commonDir
+
+    private func tempRoot() -> String {
+        FileManager.default.temporaryDirectory
+            .appendingPathComponent("taller-commondir-\(UUID().uuidString)")
+            .resolvingSymlinksInPath().path
+    }
+
+    @Test func commonDirDeUnWorktreeEsElGitDelRepo() {
+        let root = tempRoot()
+        let out = "\(root)/r/.git/worktrees/w\n\(root)/r/.git"
+        #expect(GitInspector.commonDir(revParseOutput: out, in: "\(root)/r-w") == "\(root)/r/.git")
+    }
+
+    @Test func commonDirRelativoSeResuelveRespectoALaCarpeta() {
+        let root = tempRoot()
+        #expect(GitInspector.commonDir(revParseOutput: ".git\n.git", in: "\(root)/repo") == "\(root)/repo/.git")
+    }
+
+    @Test func commonDirConSalidaRaraEsNil() {
+        #expect(GitInspector.commonDir(revParseOutput: "", in: "/tmp") == nil)
+        #expect(GitInspector.commonDir(revParseOutput: "una", in: "/tmp") == nil)
     }
 }

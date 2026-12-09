@@ -24,14 +24,22 @@ struct PaneArea: View {
         return (main, aux)
     }
 
+    /// Último tamaño de la zona fuera de un gesto de la barra lateral (arrastrar su borde o
+    /// plegarla). Mientras dura el gesto se sigue usando este: así la PTY no cambia de filas y
+    /// columnas en cada fotograma, solo una vez al terminar.
+    @State private var settledSize: CGSize = .zero
+
     var body: some View {
         GeometryReader { proxy in
-            let layout = Layout(size: proxy.size, isSplit: model.secondary != nil)
+            // Sin sesiones no hay PTY que proteger.
+            let frozen = window.sidebarResizing && !model.sessions.isEmpty && settledSize != .zero
+            let size = frozen ? settledSize : proxy.size
+            let layout = Layout(size: size, isSplit: model.secondary != nil)
             ZStack(alignment: .topLeading) {
                 Theme.background
 
                 if model.sessions.isEmpty {
-                    emptyState.frame(width: proxy.size.width, height: proxy.size.height)
+                    emptyState.frame(width: size.width, height: size.height)
                 } else {
                     // Debajo de las terminales: un clic en el margen da el foco al panel.
                     ForEach(panes(layout)) { pane in
@@ -44,13 +52,13 @@ struct PaneArea: View {
 
                     ForEach(model.sessions) { session in
                         if let terminal = session.terminal {
-                            terminalView(session, terminal: terminal, layout: layout, hiddenArea: CGRect(origin: .zero, size: proxy.size))
+                            terminalView(session, terminal: terminal, layout: layout, hiddenArea: CGRect(origin: .zero, size: size))
                         }
                     }
 
                     ForEach(model.sessions) { session in
                         if let aux = session.auxTerminal {
-                            auxTerminalView(session, terminal: aux, layout: layout, hiddenArea: CGRect(origin: .zero, size: proxy.size))
+                            auxTerminalView(session, terminal: aux, layout: layout, hiddenArea: CGRect(origin: .zero, size: size))
                         }
                     }
 
@@ -79,8 +87,22 @@ struct PaneArea: View {
                     }
                 }
             }
+            // Congelado, el contenido conserva su tamaño: si la zona ha encogido, lo que sobra
+            // por la derecha se recorta; si ha crecido, el hueco es fondo.
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .onChange(of: proxy.size, initial: true) { _, newSize in
+                if !window.sidebarResizing { settledSize = newSize }
+            }
+            .onChange(of: window.sidebarResizing) { _, resizing in
+                if !resizing { settledSize = proxy.size }
+            }
         }
+        .background(Theme.background)
+        .clipped()
     }
+
+    /// Con la capa de soltar para dividir encima (la pinta `RootView`), las terminales no tienen el teclado.
+    private var splitDropSession: SessionModel? { actions.splitDropSession }
 
     // MARK: Geometría
 
@@ -177,8 +199,9 @@ struct PaneArea: View {
         let rect = terminalRect(in: pane.map { Self.areas($0.content, session).main } ?? hiddenArea, session: session)
         // Con ⌘K o ⌘F abiertos el teclado es de su campo de texto, no de la terminal; con la
         // shell auxiliar activa, es de ella.
-        let isFocused = pane?.isFocused == true && !window.paletteOpen && !window.newSessionOpen
+        let isFocused = pane?.isFocused == true && !window.paletteOpen && !window.newSessionOpen && !window.shortcutsOpen
             && !window.statsOpen
+            && splitDropSession == nil
             && !(window.findOpen && window.findFieldFocused)
             && !(session.auxVisible && session.auxFocused)
         TerminalHostView(
@@ -215,8 +238,9 @@ struct PaneArea: View {
                           width: max(0, auxArea.width - i.leading - i.trailing),
                           height: max(0, auxArea.maxY - i.bottom - top))
         }()
-        let isFocused = isVisible && pane?.isFocused == true && session.auxFocused && !window.paletteOpen && !window.newSessionOpen
+        let isFocused = isVisible && pane?.isFocused == true && session.auxFocused && !window.paletteOpen && !window.newSessionOpen && !window.shortcutsOpen
             && !window.statsOpen
+            && splitDropSession == nil
             && !(window.findOpen && window.findFieldFocused)
         TerminalHostView(
             session: terminal,
@@ -302,7 +326,7 @@ struct PaneArea: View {
                     .offset(x: -1)
             }
             if pane.showsHeader {
-                PaneHeader(session: pane.session)
+                PaneHeader(session: pane.session, colorIndex: model.colorIndex(for: pane.session.id))
                     .frame(height: Theme.paneHeaderHeight)
                     .contentShape(Rectangle())
                     .onTapGesture { actions.focus(pane.id) }
@@ -351,29 +375,104 @@ struct PaneArea: View {
         }
     }
 
+    /// Hasta 6 carpetas recientes que siguen existiendo en disco.
+    private var recentFolders: [String] {
+        let fm = FileManager.default
+        // `lazy`: solo se miran en disco las rutas hasta reunir las seis que se pintan.
+        return Array(model.recentPaths.lazy.filter { path in
+            var isDirectory: ObjCBool = false
+            return fm.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
+        }.prefix(6))
+    }
+
     private var emptyState: some View {
-        VStack(spacing: 14) {
+        let recents = recentFolders
+        return VStack(spacing: 14) {
             Text("Ninguna sesión abierta")
                 .font(Theme.chrome(15, .semibold))
             Text("Elige la carpeta de un repositorio para abrir Claude Code en ella.")
                 .font(Theme.chrome(13))
                 .foregroundStyle(Theme.secondaryText)
-            Button("Nueva sesión", action: actions.newSession)
-                .controlSize(.large)
+            if !recents.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Recientes")
+                        .font(Theme.chrome(12))
+                        .foregroundStyle(Theme.tertiaryText)
+                        .padding(.horizontal, 8)
+                        .padding(.bottom, 4)
+                    ForEach(recents, id: \.self) { path in
+                        RecentFolderRow(path: path) {
+                            actions.openProject(URL(fileURLWithPath: path, isDirectory: true))
+                        }
+                    }
+                }
+                .frame(width: 380)
+            }
+            Button(action: actions.newSession) {
+                HStack(spacing: 8) {
+                    Text("Nueva sesión…")
+                    Text("⌘N")
+                        .font(Theme.mono(11))
+                        .foregroundStyle(Theme.secondaryText)
+                }
+            }
+            .controlSize(.large)
+            Button(action: actions.toggleShortcuts) {
+                Text("Ver atajos ⌘/")
+                    .font(Theme.chrome(12))
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            .buttonStyle(.plain)
         }
         .multilineTextAlignment(.center)
         .padding(24)
     }
 }
 
+/// Fila plana de una carpeta reciente en la pantalla vacía.
+private struct RecentFolderRow: View {
+    let path: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        let name = (path as NSString).lastPathComponent
+        Button(action: action) {
+            HStack(spacing: 10) {
+                RepoAvatarView(name: name, size: 22)
+                Text(name)
+                    .font(Theme.chrome(13, .medium))
+                    .foregroundStyle(Theme.text)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Text((path as NSString).abbreviatingWithTildeInPath)
+                    .font(Theme.mono(11))
+                    .foregroundStyle(Theme.tertiaryText)
+                    .lineLimit(1)
+                    .truncationMode(.head)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(hovering ? Theme.hoverFill : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityLabel("Abrir \(name)")
+    }
+}
+
 /// Cabecera fina de cada panel en pantalla dividida.
 private struct PaneHeader: View {
     let session: SessionModel
+    /// Color elegido para el avatar; `nil` es el automático.
+    var colorIndex: Int? = nil
 
     var body: some View {
         let style = Theme.style(for: session.status)
         HStack(spacing: 8) {
             StatusDot(color: style.dot)
+            RepoAvatarView(name: session.displayName, size: 14, colorIndex: colorIndex)
             Text(session.displayName)
                 .font(Theme.chrome(12, .medium))
                 .lineLimit(1)

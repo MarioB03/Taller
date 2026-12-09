@@ -11,9 +11,13 @@ public struct GitInfo: Equatable, Sendable {
     public let behind: Int?
     /// La carpeta es un worktree enlazado (`git worktree add`), no el repo principal.
     public let isLinkedWorktree: Bool
+    /// Carpeta `.git` común del repo (la misma para el repo principal y sus worktrees): la clave
+    /// para agrupar sesiones por repositorio. `nil` si no se pudo averiguar.
+    public let commonDir: String?
 
     public init(branch: String, files: Int, added: Int, deleted: Int,
-                ahead: Int? = nil, behind: Int? = nil, isLinkedWorktree: Bool = false) {
+                ahead: Int? = nil, behind: Int? = nil, isLinkedWorktree: Bool = false,
+                commonDir: String? = nil) {
         self.branch = branch
         self.files = files
         self.added = added
@@ -21,6 +25,7 @@ public struct GitInfo: Equatable, Sendable {
         self.ahead = ahead
         self.behind = behind
         self.isLinkedWorktree = isLinkedWorktree
+        self.commonDir = commonDir
     }
 }
 
@@ -70,11 +75,36 @@ public enum GitInspector {
     public static func isLinkedWorktree(revParseOutput s: String, in path: String) -> Bool {
         let lines = s.split(whereSeparator: \.isNewline).map(String.init)
         guard lines.count == 2 else { return false }
-        func absolute(_ p: String) -> String {
-            let url = p.hasPrefix("/") ? URL(fileURLWithPath: p) : URL(fileURLWithPath: path).appendingPathComponent(p)
-            return url.standardizedFileURL.resolvingSymlinksInPath().path
+        return absolute(lines[0], in: path) != absolute(lines[1], in: path)
+    }
+
+    /// Ruta absoluta, estandarizada y con enlaces resueltos; las relativas, respecto a `path`.
+    private static func absolute(_ p: String, in path: String) -> String {
+        let url = p.hasPrefix("/") ? URL(fileURLWithPath: p) : URL(fileURLWithPath: path).appendingPathComponent(p)
+        return url.standardizedFileURL.resolvingSymlinksInPath().path
+    }
+
+    /// De la salida de `git rev-parse --git-dir --git-common-dir`, la segunda línea como ruta
+    /// absoluta. `nil` si la salida no tiene dos líneas.
+    public static func commonDir(revParseOutput s: String, in path: String) -> String? {
+        let lines = s.split(whereSeparator: \.isNewline).map(String.init)
+        guard lines.count == 2 else { return nil }
+        return absolute(lines[1], in: path)
+    }
+
+    /// Clave del repo en `url` (su `.git` común), igual para el repo y sus worktrees. `nil` si no
+    /// es un repo o git falla. Ejecuta git fuera del pool cooperativo.
+    public static func repoKey(at url: URL) async -> String? {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                let path = url.path
+                guard case .ok(let out) = runGit(["-C", path, "rev-parse", "--git-dir", "--git-common-dir"]) else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                continuation.resume(returning: commonDir(revParseOutput: out, in: path))
+            }
         }
-        return absolute(lines[0]) != absolute(lines[1])
     }
 
     /// Rama y contadores del repo en `url`, distinguiendo "no es repo" de "no se pudo saber"
@@ -133,12 +163,15 @@ public enum GitInspector {
         }
 
         var linked = false
+        var common: String?
         if case .ok(let out) = runGit(["-C", path, "rev-parse", "--git-dir", "--git-common-dir"]) {
             linked = isLinkedWorktree(revParseOutput: out, in: path)
+            common = commonDir(revParseOutput: out, in: path)
         }
 
         guard hasCommits else {
-            return .repo(GitInfo(branch: branch, files: 0, added: 0, deleted: 0, isLinkedWorktree: linked))
+            return .repo(GitInfo(branch: branch, files: 0, added: 0, deleted: 0, isLinkedWorktree: linked,
+                                 commonDir: common))
         }
 
         // Sin rama remota git falla: se queda en `nil` y no se muestra nada.
@@ -151,7 +184,8 @@ public enum GitInspector {
         case .ok(let out):
             let stat = parseShortstat(out)
             return .repo(GitInfo(branch: branch, files: stat.files, added: stat.added, deleted: stat.deleted,
-                                 ahead: counts?.ahead, behind: counts?.behind, isLinkedWorktree: linked))
+                                 ahead: counts?.ahead, behind: counts?.behind, isLinkedWorktree: linked,
+                                 commonDir: common))
         case .failed, .timedOut:
             // Es un repo (HEAD resolvió) pero el diff no salió: no hay dato nuevo.
             return .unavailable

@@ -16,15 +16,134 @@ final class AppModel {
     /// Motivo técnico cuando `liveStatusAvailable` es `false`.
     private(set) var liveStatusIssue: String?
 
-    /// Sesiones en "esperando tu respuesta", en el orden de la lista.
-    var attention: [SessionModel] { SessionLayout.partition(sessions) { $0.status }.attention }
-    /// El resto de sesiones, en el orden de la lista.
-    var others: [SessionModel] { SessionLayout.partition(sessions) { $0.status }.others }
+    /// Sesiones en el orden de la barra (`sidebarRows`, ocultas incluidas). De él salen
+    /// "Necesitan tu atención", ⌘K y el menú de la barra de menús.
+    var orderedSessions: [SessionModel] { SidebarLayout.ordered(sessions, rows: sidebarRows, id: \.id) }
+
+    /// Sesiones en "esperando tu respuesta", en el orden de la barra.
+    var attention: [SessionModel] { SessionLayout.partition(orderedSessions) { $0.status }.attention }
+    /// El resto de sesiones, en el orden de la barra.
+    var others: [SessionModel] { SessionLayout.partition(orderedSessions) { $0.status }.others }
 
     var selected: SessionModel? { selectedID.flatMap(session) }
     var secondary: SessionModel? { isSplit ? secondaryID.flatMap(session) : nil }
 
     func session(_ id: UUID) -> SessionModel? { sessions.first { $0.id == id } }
+
+    // MARK: Barra lateral
+
+    static let collapsedGroupsKey = "collapsedSidebarGroups"
+
+    /// Repos (`repoKey`) cuyo grupo está plegado en la barra. Se guarda en `UserDefaults`.
+    var collapsedGroups: Set<String> =
+        Set(UserDefaults.standard.stringArray(forKey: AppModel.collapsedGroupsKey) ?? []) {
+        didSet {
+            guard collapsedGroups != oldValue else { return }
+            UserDefaults.standard.set(Array(collapsedGroups).sorted(), forKey: AppModel.collapsedGroupsKey)
+        }
+    }
+
+    /// Sube al cambiar `pinned` o `colorIndex` en el registro (que no se observa), para que la
+    /// interfaz que los lee se vuelva a pintar.
+    private var registryRevision = 0
+
+    /// Orden de la barra (spec, "Orden visible"): fijadas y luego el resto, anidadas por repo.
+    /// Incluye ocultas y en espera, en su sitio.
+    var sidebarRows: [SidebarRow] {
+        _ = registryRevision
+        let byID = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
+        let entries = registry.records.map {
+            SidebarEntry(id: $0.id, pinned: $0.pinned, repoKey: byID[$0.id]?.repoKey)
+        }
+        return SidebarLayout.rows(entries, collapsed: collapsedGroups)
+    }
+
+    /// Pliega o despliega el grupo del repo. Al plegar, si la seleccionada queda oculta pasa a la
+    /// cabeza del grupo, y si la secundaria queda oculta se recalcula.
+    func toggleGroup(_ key: String) {
+        if collapsedGroups.contains(key) {
+            collapsedGroups.remove(key)
+            return
+        }
+        collapsedGroups.insert(key)
+        let rows = sidebarRows
+        if let selectedID, let head = Self.hiddenHead(of: selectedID, in: rows) {
+            select(head)
+        }
+        keepSecondaryVisible()
+    }
+
+    func isPinned(_ id: UUID) -> Bool {
+        _ = registryRevision
+        return registry.records.first { $0.id == id }?.pinned ?? false
+    }
+
+    /// Fija la sesión arriba (bloque Fijadas) o la devuelve a Sesiones.
+    func setPinned(_ pinned: Bool, for id: UUID) {
+        guard let record = registry.records.first(where: { $0.id == id }), record.pinned != pinned else { return }
+        registry.update(id: id) { $0.pinned = pinned }
+        registryRevision &+= 1
+        save()
+        sidebarOrderChanged()
+    }
+
+    /// Color elegido para el avatar de la sesión; `nil` es el automático.
+    func colorIndex(for id: UUID) -> Int? {
+        _ = registryRevision
+        return registry.records.first { $0.id == id }?.colorIndex
+    }
+
+    /// Elige el color del avatar; `nil` (o fuera de rango) vuelve al automático.
+    func setColor(_ index: Int?, for id: UUID) {
+        let clean = SessionRecord.cleanColor(index)
+        guard let record = registry.records.first(where: { $0.id == id }), record.colorIndex != clean else { return }
+        registry.update(id: id) { $0.colorIndex = clean }
+        registryRevision &+= 1
+        save()
+    }
+
+    /// Tras cambiar el orden de la barra sin que el usuario elija nada (llega la clave de un repo,
+    /// se fija una sesión): la seleccionada nunca queda oculta (se despliega su grupo) y la
+    /// secundaria tampoco (se recalcula).
+    func sidebarOrderChanged() {
+        if let selectedID, let row = sidebarRows.first(where: { $0.id == selectedID }),
+           row.isHidden, let key = row.groupKey {
+            collapsedGroups.remove(key)
+        }
+        keepSecondaryVisible()
+    }
+
+    /// Si la secundaria está oculta en un grupo plegado, elige otra como al abrir la división.
+    private func keepSecondaryVisible() {
+        guard isSplit, let secondaryID else { return }
+        let numbered = numberedOrder
+        guard !numbered.contains(secondaryID) else { return }
+        self.secondaryID = SessionLayout.secondary(order: numbered, selected: selectedID, waiting: waitingIDs)
+        if let candidate = self.secondaryID {
+            launchVisible()
+            refreshGit(candidate)
+        } else {
+            setSplit(false)
+        }
+    }
+
+    /// Cabeza del grupo de `id` si `id` está oculta en `rows`; `nil` si se ve.
+    private static func hiddenHead(of id: UUID, in rows: [SidebarRow]) -> UUID? {
+        guard let i = rows.firstIndex(where: { $0.id == id }), rows[i].isHidden else { return nil }
+        return rows[..<i].last { !$0.isChild }?.id
+    }
+
+    /// Cabeza provisional (spec, "Madre en espera"): si la cabeza real del grupo de `id` espera y
+    /// `id` es la primera hija que no espera, la barra la pinta como cabeza; arrastrarla mueve el
+    /// grupo como si fuera la madre. Devuelve la cabeza real en ese caso; si no, `id`.
+    private func realHead(forDisplayed id: UUID, rows: [SidebarRow], waiting: Set<UUID>) -> UUID {
+        guard let i = rows.firstIndex(where: { $0.id == id }), rows[i].isChild,
+              let headIndex = rows[..<i].lastIndex(where: { !$0.isChild }),
+              waiting.contains(rows[headIndex].id),
+              rows[headIndex..<i].allSatisfy({ waiting.contains($0.id) })
+        else { return id }
+        return rows[headIndex].id
+    }
 
     // MARK: Configuración
 
@@ -77,6 +196,7 @@ final class AppModel {
         sessions = registry.records.map { SessionModel(record: $0, launchMode: resume ? .restore : .fresh) }
         sharedAtLoad = ProjectFolders.sharedFolderIDs(registry.records)
         refreshNames()
+        sessions.forEach { refreshRepoKey($0.id) }
         notifier.onOpenSession = { [weak self] id in
             AppDelegate.showMainWindow()
             self?.select(id)
@@ -113,6 +233,7 @@ final class AppModel {
         let record = registry.addNew(path: url.path)
         sessions.append(SessionModel(record: record, launchMode: .fresh))
         refreshNames()
+        refreshRepoKey(record.id)
         if remember {
             // Sin duplicar la misma carpeta escrita de otra forma (symlinks, barra final).
             let target = ProjectFolders.folderKey(record.path)
@@ -150,6 +271,7 @@ final class AppModel {
         model.requestedConversationID = conversationID
         sessions.append(model)
         refreshNames()
+        refreshRepoKey(record.id)
         save()
         select(record.id)
         return record.id
@@ -190,12 +312,16 @@ final class AppModel {
 
     func select(_ id: UUID) {
         guard session(id) != nil else { return }
+        // Ir a una hija oculta (⌘K, aviso, ⌘⇧A…) despliega su grupo.
+        if let row = sidebarRows.first(where: { $0.id == id }), row.isHidden, let key = row.groupKey {
+            collapsedGroups.remove(key)
+        }
         let previous = selectedID
         selectedID = id
         if isSplit {
             secondaryID = SessionLayout.secondaryAfterSelecting(
                 id, previousSelected: previous, currentSecondary: secondaryID,
-                order: order, waiting: waitingIDs
+                order: numberedOrder, waiting: waitingIDs
             )
             if secondaryID == nil { setSplit(false) }
         }
@@ -209,6 +335,38 @@ final class AppModel {
         setSplit(!isSplit)
     }
 
+    /// Pantalla dividida que propone soltar `dragged` en la mitad `side` de la zona de
+    /// terminales (`nil` si no hay con qué dividir). Ver `SessionLayout.splitDrop`.
+    func splitDrop(_ dragged: UUID, side: PaneSide) -> (primary: UUID, secondary: UUID)? {
+        guard session(dragged) != nil else { return nil }
+        return SessionLayout.splitDrop(
+            dragged: dragged, side: side, selected: selectedID, secondary: secondaryID,
+            isSplit: isSplit, order: numberedOrder, waiting: waitingIDs
+        )
+    }
+
+    /// Pone `primary` a la izquierda y `secondary` a la derecha en pantalla dividida. Devuelve
+    /// `false` (y no cambia nada) si son la misma o alguna ya no existe.
+    @discardableResult
+    func applySplit(primary: UUID, secondary: UUID) -> Bool {
+        guard primary != secondary, session(primary) != nil, session(secondary) != nil else { return false }
+        // Ir a una hija oculta despliega su grupo, como `select(_:)`.
+        for id in [primary, secondary] {
+            if let row = sidebarRows.first(where: { $0.id == id }), row.isHidden, let key = row.groupKey {
+                collapsedGroups.remove(key)
+            }
+        }
+        selectedID = primary
+        secondaryID = secondary
+        isSplit = true
+        registry.isSplit = true
+        launchVisible()
+        refreshGit(primary)
+        refreshGit(secondary)
+        save()
+        return true
+    }
+
     /// `true` si cerrar la sesión requiere confirmación (está trabajando). La interfaz
     /// muestra la alerta y, si el usuario acepta, llama a `close(_:)`.
     func requestClose(_ id: UUID) -> Bool {
@@ -219,7 +377,9 @@ final class AppModel {
     /// Termina la terminal, quita la sesión y persiste. No pide confirmación: ver `requestClose(_:)`.
     func close(_ id: UUID) {
         guard let s = session(id) else { return }
-        let previousOrder = order
+        // Si la que se cierra está a la vista, el orden sin ocultas (la nueva seleccionada se verá);
+        // si es una hija oculta, el orden completo, que sí la contiene.
+        let previousOrder = numberedOrder.contains(id) ? numberedOrder : order
         s.terminal?.onProcessExit = nil
         s.terminal?.onKeypress = nil
         s.terminal?.terminate()
@@ -232,29 +392,74 @@ final class AppModel {
         selectedID = SessionLayout.selectionAfterRemoving(id, from: previousOrder, selected: selectedID)
         if isSplit {
             if secondaryID == id || secondaryID == selectedID {
-                secondaryID = SessionLayout.secondary(order: order, selected: selectedID, waiting: waitingIDs)
+                secondaryID = SessionLayout.secondary(order: numberedOrder, selected: selectedID, waiting: waitingIDs)
             }
             if secondaryID == nil { isSplit = false; registry.isSplit = false }
         }
+        // Al quitar la cabeza de un grupo plegado, la nueva puede dejar a otra a la vista u oculta.
+        sidebarOrderChanged()
         save()
         launchVisible()
         if let selectedID { refreshGit(selectedID) }
         updateDockBadge()
     }
 
-    /// Reordena la lista (y con ella los atajos ⌘1…⌘9).
-    func move(fromOffsets: IndexSet, toOffset: Int) {
-        registry.move(fromOffsets: fromOffsets, toOffset: toOffset)
+    /// Arrastrar en la barra lateral (spec, "Arrastrar"): una cabeza o una suelta mueve su grupo
+    /// entero dentro del bloque; una hija se reordena dentro de su grupo. Cambia el registro (y
+    /// con él el orden de la barra y los atajos ⌘1…⌘9). Devuelve `true` si ha movido algo.
+    @discardableResult
+    func move(_ moving: UUID, onto target: UUID) -> Bool {
+        let rows = sidebarRows
+        let (movingID, targetID) = dropIDs(moving: moving, onto: target, rows: rows, waiting: waitingIDs)
+        guard let ids = SidebarLayout.reorder(moving: movingID, onto: targetID, rows: rows),
+              ids != registry.records.map(\.id) else { return false }
+        registry.reorder(to: ids)
         let byID = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
         sessions = registry.records.compactMap { byID[$0.id] }
         refreshNames()
         save()
+        return true
     }
 
-    /// Arrastrar en la barra lateral: `moving` ocupa el sitio de `target` en la lista completa.
-    func move(_ moving: UUID, onto target: UUID) {
-        guard let m = SessionLayout.moveOffsets(moving: moving, onto: target, order: order) else { return }
-        move(fromOffsets: m.fromOffsets, toOffset: m.toOffset)
+    /// Línea de inserción que se ve al pasar `moving` sobre `target` en la barra: la misma
+    /// resolución de ids que `move`, así que hay línea exactamente cuando soltar movería algo.
+    /// Si la fila junto a la que iría no se pinta (espera arriba), la línea pasa a la fila pintada
+    /// más cercana de su grupo: la primera desde ella hacia abajo si es el borde superior, la
+    /// última del grupo si es el inferior. `nil` si no queda ninguna.
+    func insertionMarker(moving: UUID, onto target: UUID) -> InsertionMarker? {
+        let rows = sidebarRows
+        let waiting = waitingIDs
+        let (movingID, targetID) = dropIDs(moving: moving, onto: target, rows: rows, waiting: waiting)
+        guard let marker = SidebarLayout.insertionMarker(moving: movingID, onto: targetID, rows: rows),
+              let index = rows.firstIndex(where: { $0.id == marker.anchor })
+        else { return nil }
+        let painted = Set(SidebarLayout.displayRows(rows, block: rows[index].block, waiting: waiting).map(\.id))
+        if painted.contains(marker.anchor) { return marker }
+        // Grupo de la fila: desde su cabeza hasta la última hija contigua.
+        let head = rows[...index].lastIndex { !$0.isChild } ?? index
+        var end = head
+        while end + 1 < rows.count, rows[end + 1].isChild, rows[end + 1].block == rows[head].block,
+              rows[end + 1].groupKey == rows[head].groupKey {
+            end += 1
+        }
+        let group = rows[head...end]
+        let anchor: SidebarRow? = switch marker.edge {
+        case .top: group[index...].first { painted.contains($0.id) }
+        case .bottom: group.last { painted.contains($0.id) }
+        }
+        return anchor.map { InsertionMarker(anchor: $0.id, edge: marker.edge) }
+    }
+
+    /// Ids que usa el modelo al soltar `moving` (fila pintada) sobre `target`.
+    private func dropIDs(moving: UUID, onto target: UUID, rows: [SidebarRow],
+                         waiting: Set<UUID>) -> (moving: UUID, target: UUID) {
+        // La cabeza provisional de un grupo con la madre en espera arrastra como la madre.
+        let movingID = realHead(forDisplayed: moving, rows: rows, waiting: waiting)
+        let movesGroup = rows.first { $0.id == movingID }.map { !$0.isChild } ?? false
+        // Al mover un grupo da igual qué fila del destino; una hija, en cambio, se suelta sobre
+        // la fila concreta que se ve (también si es la cabeza provisional de su propio grupo).
+        let targetID = movesGroup ? realHead(forDisplayed: target, rows: rows, waiting: waiting) : target
+        return (movingID, targetID)
     }
 
     /// Argumentos extra de `claude` para el repo de la sesión.
@@ -297,7 +502,11 @@ final class AppModel {
         SessionText.splitActionTitle(isSplit: isSplit, sessionCount: sessions.count)
     }
 
-    func shortcutNumber(for id: UUID) -> Int? { registry.shortcutNumber(for: id) }
+    /// Número ⌘1…⌘9 en el orden de la barra; las hijas de grupos plegados no llevan.
+    func shortcutNumber(for id: UUID) -> Int? {
+        guard let i = numberedOrder.firstIndex(of: id), i < 9 else { return nil }
+        return i + 1
+    }
 
     /// Lanza la terminal de la sesión si aún no está lanzada. Si la carpeta ya no existe no
     /// lanza nada ni toca el registro: marca `folderMissing` y la interfaz lo explica.
@@ -406,7 +615,12 @@ final class AppModel {
 
     // MARK: Utilidades
 
-    private var order: [UUID] { sessions.map(\.id) }
+    /// Orden de la barra completo, ocultas incluidas: para ⌘⇧A (que despliega al llegar).
+    private var order: [UUID] { sidebarRows.map(\.id) }
+
+    /// Orden de la barra sin las hijas de grupos plegados: el de ⌘1…⌘9 y el del panel
+    /// secundario (una hija oculta nunca va a la derecha).
+    private var numberedOrder: [UUID] { SidebarLayout.numbered(sidebarRows) }
 
     private var waitingIDs: Set<UUID> { Set(attention.map(\.id)) }
 
@@ -420,7 +634,7 @@ final class AppModel {
     }
 
     private func setSplit(_ on: Bool) {
-        if on, let candidate = SessionLayout.secondary(order: order, selected: selectedID, waiting: waitingIDs) {
+        if on, let candidate = SessionLayout.secondary(order: numberedOrder, selected: selectedID, waiting: waitingIDs) {
             secondaryID = candidate
             isSplit = true
             launchVisible()
