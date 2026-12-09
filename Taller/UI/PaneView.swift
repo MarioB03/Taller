@@ -85,13 +85,6 @@ struct PaneArea: View {
                             .position(x: target.area.midX, y: target.area.midY)
                             .zIndex(4)
                     }
-
-                    if let dragged = splitDropSession {
-                        SplitDropOverlay(session: dragged, actions: actions)
-                            .frame(width: size.width, height: size.height)
-                            .position(x: size.width / 2, y: size.height / 2)
-                            .zIndex(5)
-                    }
                 }
             }
             // Congelado, el contenido conserva su tamaño: si la zona ha encogido, lo que sobra
@@ -108,13 +101,8 @@ struct PaneArea: View {
         .clipped()
     }
 
-    /// Sesión que se arrastra desde la barra, si hay con qué dividir: entonces se pinta la capa
-    /// para soltarla en una mitad. Solo existe durante ese arrastre, así que arrastrar ficheros
-    /// o imágenes sigue llegando a la terminal.
-    private var splitDropSession: SessionModel? {
-        guard model.sessions.count >= 2, let id = window.draggingSession else { return nil }
-        return model.session(id)
-    }
+    /// Con la capa de soltar para dividir encima (la pinta `RootView`), las terminales no tienen el teclado.
+    private var splitDropSession: SessionModel? { actions.splitDropSession }
 
     // MARK: Geometría
 

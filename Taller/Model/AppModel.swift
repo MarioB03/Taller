@@ -345,9 +345,11 @@ final class AppModel {
         )
     }
 
-    /// Pone `primary` a la izquierda y `secondary` a la derecha en pantalla dividida.
-    func applySplit(primary: UUID, secondary: UUID) {
-        guard primary != secondary, session(primary) != nil, session(secondary) != nil else { return }
+    /// Pone `primary` a la izquierda y `secondary` a la derecha en pantalla dividida. Devuelve
+    /// `false` (y no cambia nada) si son la misma o alguna ya no existe.
+    @discardableResult
+    func applySplit(primary: UUID, secondary: UUID) -> Bool {
+        guard primary != secondary, session(primary) != nil, session(secondary) != nil else { return false }
         // Ir a una hija oculta despliega su grupo, como `select(_:)`.
         for id in [primary, secondary] {
             if let row = sidebarRows.first(where: { $0.id == id }), row.isHidden, let key = row.groupKey {
@@ -362,6 +364,7 @@ final class AppModel {
         refreshGit(primary)
         refreshGit(secondary)
         save()
+        return true
     }
 
     /// `true` si cerrar la sesión requiere confirmación (está trabajando). La interfaz

@@ -93,6 +93,18 @@ struct RootView: View {
                             .shadow(color: .black.opacity(0.25), radius: 12, x: -2)
                     }
                 }
+                // Capa para soltar una sesión y dividir: sobre la zona de terminales (debajo de la
+                // barra superior), por encima de Estadísticas y del panel de cambios superpuesto.
+                .overlay(alignment: .topLeading) {
+                    if let dragged = actions.splitDropSession {
+                        let width = panelSession != nil && beside
+                            ? proxy.size.width - ChangesPanel.width - 1
+                            : proxy.size.width
+                        SplitDropOverlay(session: dragged, actions: actions)
+                            .frame(width: max(0, width), height: max(0, proxy.size.height - Theme.toolbarHeight - 1))
+                            .offset(y: Theme.toolbarHeight + 1)
+                    }
+                }
             }
         }
         // Panel de cambios: sigue a la sesión con foco y se recarga cuando cambia su estado de git.

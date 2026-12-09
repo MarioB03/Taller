@@ -160,13 +160,22 @@ struct AppActions {
         if !model.isSplit { window.focusedPane = .primary }
     }
 
+    /// Sesión que se arrastra desde la barra, si hay con qué dividir: mientras tanto se pinta la
+    /// capa para soltarla en una mitad. Solo existe durante ese arrastre, así que arrastrar
+    /// ficheros o imágenes sigue llegando a la terminal.
+    var splitDropSession: SessionModel? {
+        guard model.sessions.count >= 2, let id = window.draggingSession else { return nil }
+        return model.session(id)
+    }
+
     /// Soltar una sesión de la barra en una mitad de la zona de terminales: divide la pantalla
-    /// con ella en esa mitad y le da el teclado. Devuelve `true` si ha habido con qué dividir.
+    /// con ella en esa mitad y le da el teclado. Devuelve `true` si se ha aplicado.
     @discardableResult
     func dropForSplit(_ id: UUID, side: PaneSide) -> Bool {
         window.draggingSession = nil
-        guard let split = model.splitDrop(id, side: side) else { return false }
-        model.applySplit(primary: split.primary, secondary: split.secondary)
+        guard let split = model.splitDrop(id, side: side),
+              model.applySplit(primary: split.primary, secondary: split.secondary)
+        else { return false }
         window.focusedPane = side == .left ? .primary : .secondary
         window.statsOpen = false
         dismissOverlays()
