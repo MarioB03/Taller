@@ -20,6 +20,38 @@ public struct HookEnvelope: Codable, Sendable {
     }
 }
 
+/// Un mensaje del hook ya interpretado, con su JSON decodificado una sola vez. Se construye fuera
+/// del hilo principal: un `PostToolUse` de un `Read` grande puede traer cerca de 1 MB.
+public struct ParsedHook: Sendable {
+    public let tallerSessionID: UUID
+    /// `nil` si el evento es desconocido o el JSON está roto.
+    public let event: HookEvent?
+    /// `transcript_path` del payload (ver `TranscriptUsageReader.transcriptPath(fromHookPayload:)`).
+    public let transcriptPath: String?
+    /// `tool_name` de un `PreToolUse` o `PostToolUse`.
+    public let toolName: String?
+
+    public init(_ envelope: HookEnvelope) {
+        let json = (try? JSONSerialization.jsonObject(with: envelope.payload)) as? [String: Any]
+        tallerSessionID = envelope.tallerSessionID
+        event = HookEvent.parse(event: envelope.event, json: json)
+        transcriptPath = TranscriptUsageReader.transcriptPath(fromHookJSON: json)
+        toolName = json?["tool_name"] as? String
+    }
+
+    /// Herramientas de Claude Code que no tocan el árbol de trabajo: tras ellas git no cambia.
+    public static let readOnlyTools: Set<String> = [
+        "Read", "Grep", "Glob", "LS", "WebFetch", "WebSearch", "TodoWrite", "TodoRead", "NotebookRead",
+        "BashOutput", "ListMcpResourcesTool", "ReadMcpResourceTool",
+    ]
+
+    /// Si tras esta herramienta puede haber cambios en git que enseñar.
+    public var mayChangeWorkingTree: Bool {
+        guard let toolName else { return true }
+        return !Self.readOnlyTools.contains(toolName)
+    }
+}
+
 public enum HookEvent: Equatable, Sendable {
     /// `newProcess`: Claude Code acaba de arrancar (`source` `startup` o `resume`), no un
     /// `/clear` ni una compactación dentro del mismo proceso. Lo que hubiera antes (trabajando,
@@ -42,8 +74,11 @@ public enum HookEvent: Equatable, Sendable {
 
     /// Devuelve `nil` si el evento es desconocido o el JSON está roto.
     public static func parse(event: String, payload: Data) -> HookEvent? {
-        let decoded = (try? JSONSerialization.jsonObject(with: payload)) as? [String: Any]
+        parse(event: event, json: (try? JSONSerialization.jsonObject(with: payload)) as? [String: Any])
+    }
 
+    /// Como `parse(event:payload:)` con el JSON ya decodificado (`nil` si no lo era).
+    static func parse(event: String, json decoded: [String: Any]?) -> HookEvent? {
         // `taller-hook` corta stdin en 1 MB: un payload enorme llega como JSON inválido.
         // Los eventos que no necesitan campos se aceptan igualmente.
         guard let json = decoded else {

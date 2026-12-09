@@ -16,8 +16,10 @@ extension AppModel {
             let stream = server.envelopes
             loops.append(Task { [weak self] in
                 for await envelope in stream {
+                    // El JSON se decodifica una vez y fuera del hilo principal; en orden de llegada.
+                    let hook = await Task.detached(priority: .userInitiated) { ParsedHook(envelope) }.value
                     guard let self else { return }
-                    self.handle(envelope)
+                    self.handle(hook)
                 }
             })
         } catch {
@@ -26,11 +28,10 @@ extension AppModel {
         }
     }
 
-    private func handle(_ envelope: HookEnvelope) {
+    private func handle(_ hook: ParsedHook) {
         // Siempre por TALLER_SESSION_ID, nunca por el session_id de Claude Code.
         // Una terminal ignora los hooks (llegarían si se lanza `claude` a mano dentro de ella).
-        guard let s = session(envelope.tallerSessionID), s.kind.followsClaudeStatus,
-              let event = HookEvent.parse(event: envelope.event, payload: envelope.payload) else { return }
+        guard let s = session(hook.tallerSessionID), s.kind.followsClaudeStatus, let event = hook.event else { return }
         let id = s.id
         // Antes de `setStatus`: el aviso del sistema ya sale con los botones del permiso.
         switch event {
@@ -65,7 +66,7 @@ extension AppModel {
         // Si el estado no ha pasado a esperar (p. ej. Claude Code ya había salido), `setStatus`
         // no ha cambiado nada y el permiso no se puede contestar: sin botones.
         if case .waiting = s.status {} else { setPendingPermission(s, nil) }
-        if let path = TranscriptUsageReader.transcriptPath(fromHookPayload: envelope.payload),
+        if let path = hook.transcriptPath,
            s.usageReader?.path != path {
             // Otra conversación (sesión nueva, `/clear`, `--resume` de otra): se empieza de cero.
             s.usageReader = TranscriptUsageReader(path: path)
@@ -93,7 +94,9 @@ extension AppModel {
         case .processExited:
             setClaudeWasRunning(false, id: id)
         case .postToolUse:
-            refreshGit(id)
+            // Solo si la herramienta puede tocar el árbol y la sesión se ve: el resto se pone al
+            // día con `Stop` o al seleccionarla. Son 4 o 5 procesos de git por herramienta.
+            if hook.mayChangeWorkingTree, visibleIDs.contains(id) { refreshGit(id) }
         case .stop, .stopFailure:
             refreshGit(id)
             refreshUsage(id)

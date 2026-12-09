@@ -65,6 +65,21 @@ import Testing
         #expect(HookEvent.parse(event: "SessionStart", payload: broken) == nil)
     }
 
+    @Test func parsedHookLeeElJSONUnaVez() {
+        let id = UUID()
+        let payload = data(#"{"tool_name":"Read","transcript_path":"/tmp/x.jsonl"}"#)
+        let hook = ParsedHook(HookEnvelope(tallerSessionID: id, event: "PostToolUse", payload: payload))
+        #expect(hook.tallerSessionID == id)
+        #expect(hook.event == .postToolUse)
+        #expect(hook.transcriptPath == "/tmp/x.jsonl")
+        #expect(!hook.mayChangeWorkingTree)
+        let edit = ParsedHook(HookEnvelope(tallerSessionID: id, event: "PostToolUse", payload: data(#"{"tool_name":"Edit"}"#)))
+        #expect(edit.mayChangeWorkingTree)
+        let broken = ParsedHook(HookEnvelope(tallerSessionID: id, event: "PostToolUse", payload: data("{")))
+        #expect(broken.event == .postToolUse)
+        #expect(broken.mayChangeWorkingTree)
+    }
+
     @Test func parseSessionStart() {
         let e = HookEvent.parse(event: "SessionStart", payload: data(#"{"session_id":"abc","source":"startup"}"#))
         #expect(e == .sessionStart(claudeSessionID: "abc", newProcess: true))

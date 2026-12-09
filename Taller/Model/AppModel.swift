@@ -456,6 +456,10 @@ final class AppModel {
     /// (retomaría la conversación de la cerrada).
     @ObservationIgnored private var sharedAtLoad: Set<UUID> = []
 
+    /// Lo último que se escribió en `sessions.json`: guardar sin cambios no escribe, y el `.bak`
+    /// sale de aquí en vez de releer y decodificar el fichero.
+    @ObservationIgnored private var lastSavedRegistry: Data?
+
     /// Sin id guardado, `--continue` solo si ninguna otra sesión de Claude Code comparte (ni
     /// compartía al arrancar) la carpeta. Las terminales no cuentan: no tienen conversación.
     private func allowsContinue(_ record: SessionRecord) -> Bool {
@@ -833,7 +837,7 @@ final class AppModel {
 
     func save() {
         do {
-            try registry.save(to: sessionsURL)
+            lastSavedRegistry = try registry.save(to: sessionsURL, lastSaved: lastSavedRegistry)
         } catch {
             AppLog.error("No se pudo guardar sessions.json: \(error.localizedDescription)", category: "AppModel")
         }

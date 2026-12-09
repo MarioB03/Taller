@@ -20,15 +20,17 @@ func forward() {
           let idString = env["TALLER_SESSION_ID"], let sessionID = UUID(uuidString: idString),
           let socketPath = env["TALLER_SOCKET"], !socketPath.isEmpty else { return }
 
-    // Conectar primero: si la app no está, se sale rápido sin esperar a stdin.
-    guard let fd = UnixSocket.connect(path: socketPath, timeoutMs: min(500, remainingMs())) else { return }
-    defer { close(fd) }
-
+    // stdin antes de conectar: la app lee las conexiones de una en una, y una conexión abierta
+    // mientras aquí se espera a stdin haría esperar a los hooks de las demás sesiones. Claude
+    // Code escribe el JSON entero al lanzar el hook, así que esto no retrasa nada.
     var payload = Data()
     if isatty(STDIN_FILENO) == 0 {
         let stdinDeadline = min(deadline, Date().addingTimeInterval(stdinSlice))
         payload = UnixSocket.readAll(fd: STDIN_FILENO, maxBytes: maxStdin, deadline: stdinDeadline)
     }
+
+    guard let fd = UnixSocket.connect(path: socketPath, timeoutMs: min(500, remainingMs())) else { return }
+    defer { close(fd) }
 
     let envelope = HookEnvelope(tallerSessionID: sessionID, event: args[1], payload: payload)
     guard let message = try? JSONEncoder().encode(envelope) else { return }

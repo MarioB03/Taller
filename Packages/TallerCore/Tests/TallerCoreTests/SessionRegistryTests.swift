@@ -131,6 +131,23 @@ import Testing
         #expect(loaded.isSplit)
     }
 
+    @Test func guardarSinCambiosNoEscribeYElBakEsLoAnterior() throws {
+        let dir = try makeDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("sessions.json")
+        var reg = SessionRegistry()
+        reg.add(path: "/tmp/a")
+        let first = try reg.save(to: url, lastSaved: nil)
+        let stamp = try FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date
+        Thread.sleep(forTimeInterval: 0.02)
+        #expect(try reg.save(to: url, lastSaved: first) == first)
+        #expect(try FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date == stamp)
+        reg.add(path: "/tmp/b")
+        let second = try reg.save(to: url, lastSaved: first)
+        #expect(try Data(contentsOf: url) == second)
+        #expect(try Data(contentsOf: SessionRegistry.backupURL(for: url)) == first)
+    }
+
     private func makeDir() throws -> URL {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

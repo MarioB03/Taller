@@ -144,16 +144,28 @@ public struct SessionRegistry: Codable, Equatable, Sendable {
     /// Escribe de forma atómica. Antes, si el contenido cambia, guarda la versión anterior en
     /// `<nombre>.bak` (solo si se puede decodificar: una copia rota no sirve de respaldo).
     public func save(to url: URL) throws {
+        _ = try save(to: url, lastSaved: nil)
+    }
+
+    /// Como `save(to:)`, pero con lo que esta misma instancia escribió la última vez
+    /// (`lastSaved`): si no ha cambiado nada no escribe, y si cambia no hace falta releer y
+    /// decodificar el fichero para saber si vale como `.bak`. Devuelve lo que hay en disco.
+    @discardableResult
+    public func save(to url: URL, lastSaved: Data?) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(self)
+        if let lastSaved, lastSaved == data { return data }
         try FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(), withIntermediateDirectories: true
         )
-        if let previous = try? Data(contentsOf: url), previous != data,
+        if let lastSaved {
+            try? lastSaved.write(to: Self.backupURL(for: url), options: .atomic)
+        } else if let previous = try? Data(contentsOf: url), previous != data,
            (try? JSONDecoder().decode(SessionRegistry.self, from: previous)) != nil {
             try? previous.write(to: Self.backupURL(for: url), options: .atomic)
         }
         try data.write(to: url, options: .atomic)
+        return data
     }
 }

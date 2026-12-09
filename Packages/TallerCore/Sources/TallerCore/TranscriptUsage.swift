@@ -166,8 +166,11 @@ public struct TranscriptUsageReader: Sendable {
 
     /// `transcript_path` del JSON de un hook, si es un `.jsonl` con ruta absoluta.
     public static func transcriptPath(fromHookPayload payload: Data) -> String? {
-        guard let json = (try? JSONSerialization.jsonObject(with: payload)) as? [String: Any],
-              let path = json["transcript_path"] as? String,
+        transcriptPath(fromHookJSON: (try? JSONSerialization.jsonObject(with: payload)) as? [String: Any])
+    }
+
+    static func transcriptPath(fromHookJSON json: [String: Any]?) -> String? {
+        guard let json, let path = json["transcript_path"] as? String,
               path.hasPrefix("/"), path.hasSuffix(".jsonl") else { return nil }
         return path
     }

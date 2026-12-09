@@ -56,6 +56,9 @@ extension AppModel {
 
     // MARK: Git
 
+    /// Cada cuántas comprobaciones de git se vuelve a buscar el proyecto de Xcode.
+    static let xcodeProjectEvery = 6
+
     func refreshGit(_ id: UUID) {
         guard let s = session(id) else { return }
         if s.gitRefreshInFlight {
@@ -64,9 +67,14 @@ extension AppModel {
         }
         s.gitRefreshInFlight = true
         let url = URL(fileURLWithPath: s.record.path)
+        // El proyecto de Xcode casi nunca cambia: se busca en la primera comprobación y luego una
+        // de cada `xcodeProjectEvery` (recorre la carpeta), no en cada herramienta.
+        let findProject = s.gitChecks % Self.xcodeProjectEvery == 0
         Task { [weak s] in
             let result = await GitInspector.check(at: url)
-            let project = await Task.detached(priority: .utility) { XcodeProject.find(in: url) }.value
+            let project = findProject
+                ? await Task.detached(priority: .utility) { XcodeProject.find(in: url) }.value
+                : nil
             guard let s else { return }
             s.gitRefreshInFlight = false
             let repeatRefresh = s.gitRefreshPending
@@ -90,7 +98,7 @@ extension AppModel {
             case .unavailable:
                 break
             }
-            if s.xcodeProject != project { s.xcodeProject = project }
+            if findProject, s.xcodeProject != project { s.xcodeProject = project }
             s.gitChecks &+= 1
         }
     }
