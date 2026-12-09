@@ -132,8 +132,8 @@ struct AppActions {
         window.focusedPane = .primary
     }
 
-    /// "Abrir terminal aquí": terminal nueva en la carpeta (o worktree) de la sesión, anidada
-    /// bajo ella y con el teclado.
+    /// "Abrir terminal aquí": terminal nueva en la carpeta (o worktree) de la sesión, en su
+    /// mismo proyecto y con el teclado.
     func openTerminal(nextTo id: UUID) {
         guard windowIsVisible, model.openTerminal(nextTo: id) != nil else { return }
         dismissOverlays()

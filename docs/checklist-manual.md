@@ -307,7 +307,7 @@ Otros accesos
 - [ ] ⌘K › *Nueva terminal…* abre la paleta en *Terminal*.
 - [ ] Clic derecho en cualquier sesión › *Abrir terminal aquí* abre una terminal en su carpeta.
 - [ ] Desde una sesión en un worktree, *Abrir terminal aquí* abre la terminal en la carpeta del worktree, no en la del repo principal.
-- [ ] La terminal abierta así se anida bajo la sesión de origen en la barra lateral.
+- [ ] La terminal abierta así sale en el mismo proyecto que la sesión de origen.
 
 Aspecto
 
