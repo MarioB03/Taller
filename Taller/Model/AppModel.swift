@@ -172,8 +172,9 @@ final class AppModel {
     /// división. Que su proyecto esté plegado no la saca del panel (spec §3).
     private func keepSecondaryVisible() {
         guard isSplit, let secondaryID, session(secondaryID) == nil || secondaryID == selectedID else { return }
-        self.secondaryID = SessionLayout.secondary(order: numberedOrder, selected: selectedID, waiting: waitingIDs)
+        self.secondaryID = secondaryCandidate()
         if let candidate = self.secondaryID {
+            revealProject(of: candidate)
             launchVisible()
             refreshGit(candidate)
         } else {
@@ -554,7 +555,8 @@ final class AppModel {
         selectedID = SessionLayout.selectionAfterRemoving(id, from: previousOrder, selected: selectedID)
         if isSplit {
             if secondaryID == id || secondaryID == selectedID {
-                secondaryID = SessionLayout.secondary(order: numberedOrder, selected: selectedID, waiting: waitingIDs)
+                secondaryID = secondaryCandidate()
+                if let secondaryID { revealProject(of: secondaryID) }
             }
             if secondaryID == nil { isSplit = false; registry.isSplit = false }
         }
@@ -643,6 +645,8 @@ final class AppModel {
         let clean = SessionRecord.cleanName(raw)
         guard registry.records.first(where: { $0.id == id })?.customName != clean else { return }
         registry.update(id: id) { $0.customName = clean }
+        // `rowTitles` lee el nombre del registro, que no se observa.
+        registryRevision &+= 1
         refreshNames()
         save()
     }
@@ -789,11 +793,16 @@ final class AppModel {
         visibleIDs.forEach(launchIfNeeded)
     }
 
+    /// Sesión para el panel secundario: primero entre las numeradas y, si las demás están en
+    /// proyectos plegados, en el orden completo (quien la use despliega su proyecto). Así abrir,
+    /// cerrar o recolocar la división encuentran la misma: hay división mientras haya dos sesiones.
+    private func secondaryCandidate() -> UUID? {
+        SessionLayout.secondary(order: numberedOrder, selected: selectedID, waiting: waitingIDs)
+            ?? SessionLayout.secondary(order: ProjectLayout.order(projectSections), selected: selectedID, waiting: waitingIDs)
+    }
+
     private func setSplit(_ on: Bool) {
-        // Si las demás sesiones están en proyectos plegados, se busca en el orden completo y se
-        // despliega su proyecto: el botón se habilita con dos sesiones, estén donde estén.
-        if on, let candidate = SessionLayout.secondary(order: numberedOrder, selected: selectedID, waiting: waitingIDs)
-            ?? SessionLayout.secondary(order: ProjectLayout.order(projectSections), selected: selectedID, waiting: waitingIDs) {
+        if on, let candidate = secondaryCandidate() {
             revealProject(of: candidate)
             secondaryID = candidate
             isSplit = true

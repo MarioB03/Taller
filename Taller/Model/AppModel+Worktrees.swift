@@ -22,7 +22,8 @@ extension AppModel {
         }
     }
 
-    /// Quita el worktree de la sesión y, solo si git lo ha quitado, cierra la sesión. Si git se
+    /// Quita el worktree de la sesión y, solo si git lo ha quitado, cierra la sesión y las demás
+    /// abiertas en la misma carpeta. Si git se
     /// niega (cambios sin commitear, ficheros sin seguimiento, worktree bloqueado…), la sesión
     /// se queda abierta y se devuelve el motivo.
     func removeWorktree(_ id: UUID) async -> String? {
@@ -34,12 +35,16 @@ extension AppModel {
            let blocker = GitWorktree.removalBlocker(files) {
             return blocker
         }
+        // Las demás sesiones de la misma carpeta (una terminal abierta junto a ella, otra de
+        // Claude Code): se buscan antes de quitarla, mientras la ruta aún se puede resolver.
+        let siblings = registry.records(atPath: path).map(\.id).filter { $0 != id }
         // Se quita con la sesión aún abierta (git puede aunque sus procesos tengan la carpeta
         // como directorio de trabajo) y se cierra solo si ha salido bien: un fallo, sea cual
-        // sea, no se lleva la sesión por delante.
+        // sea, no se lleva la sesión por delante. Al irse la carpeta se cierran también sus
+        // hermanas: se quedarían con una shell en una carpeta que ya no existe.
         switch await GitWorktree.remove(path: path) {
         case .success:
-            close(id)
+            ([id] + siblings).forEach(close)
             return nil
         case .failure(let failure):
             AppLog.error("No se pudo quitar el worktree: \(failure.message)", category: "AppModel")
