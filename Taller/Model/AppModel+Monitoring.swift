@@ -43,31 +43,70 @@ extension AppModel {
             // Un tiempo excedido conserva lo último; solo "no es repo" lo borra.
             let info = result.applied(to: s.git)
             if s.git != info { s.git = info }
-            if let info, let key = info.commonDir,
-               s.repoKey != key || s.isLinkedWorktree != info.isLinkedWorktree {
-                s.repoKey = key
-                s.isLinkedWorktree = info.isLinkedWorktree
-                self.sidebarOrderChanged()
+            // Solo con respuesta de git: un tiempo excedido no cambia el proyecto.
+            switch result {
+            case .repo(let info):
+                // Sin `commonDir` (su `rev-parse` falló) no se sabe el repo: nada cambia.
+                guard let common = info.commonDir else { break }
+                if s.isLinkedWorktree != info.isLinkedWorktree { s.isLinkedWorktree = info.isLinkedWorktree }
+                self.setProjectKey(ProjectIdentity.key(path: url.path, commonDir: common), for: id)
+            case .notRepo:
+                // Una carpeta que ya no existe tampoco es repo: se queda en su proyecto.
+                guard !s.folderMissing else { break }
+                if s.isLinkedWorktree { s.isLinkedWorktree = false }
+                self.setProjectKey(ProjectIdentity.key(path: url.path, commonDir: nil), for: id)
+            case .unavailable:
+                break
             }
             if s.xcodeProject != project { s.xcodeProject = project }
             s.gitChecks &+= 1
         }
     }
 
-    /// Pide a git la clave del repo de la sesión y si es un worktree enlazado (solo `rev-parse`,
-    /// sin el resto de `refreshGit`) para anidarla en la barra desde el arranque. Hasta que llega,
-    /// un worktree sin padre va suelto.
+    /// Comprueba con git (solo `rev-parse`, sin el resto de `refreshGit`) la clave de proyecto
+    /// guardada de la sesión y si es un worktree enlazado. Si la clave cambió (el repo se movió),
+    /// se actualiza y la sesión se recoloca.
     func refreshRepoKey(_ id: UUID) {
         guard let s = session(id) else { return }
-        let url = URL(fileURLWithPath: s.record.path)
+        let path = s.record.path
         Task { [weak s] in
-            // Sin clave (no es repo o git falla) no borra la que ya trajera `refreshGit`.
-            guard let identity = await GitInspector.repoIdentity(at: url.path), let s,
-                  s.repoKey != identity.key || s.isLinkedWorktree != identity.isLinkedWorktree
-            else { return }
-            s.repoKey = identity.key
-            s.isLinkedWorktree = identity.isLinkedWorktree
-            self.sidebarOrderChanged()
+            // Sin respuesta (no es repo o git falla) no toca la clave guardada.
+            guard let identity = await GitInspector.repoIdentity(at: path), let s else { return }
+            if s.isLinkedWorktree != identity.isLinkedWorktree { s.isLinkedWorktree = identity.isLinkedWorktree }
+            self.setProjectKey(ProjectIdentity.key(path: path, commonDir: identity.key), for: id)
+        }
+    }
+
+    /// Resuelve a la vez la clave de proyecto de las sesiones `ids` (en espera de ella) con
+    /// `GitInspector.repoIdentity`. Las que no llegan en `projectKeyLimit` se colocan por ruta y
+    /// se recolocan cuando llegue la respuesta. `settled` se llama al llegar todas o al vencer el
+    /// límite, lo que pase antes (puede llamarse dos veces: debe ser idempotente).
+    func resolveProjectKeys(_ ids: [UUID], settled: (@MainActor () -> Void)? = nil) {
+        let targets = ids.compactMap { id in session(id).map { (id: id, path: $0.record.path) } }
+        Task { [weak self] in
+            try? await Task.sleep(for: AppModel.projectKeyLimit)
+            guard let self else { return }
+            for target in targets where self.session(target.id)?.awaitingProjectKey == true {
+                self.setProjectKey(ProjectIdentity.key(path: target.path, commonDir: nil), for: target.id)
+            }
+            settled?()
+        }
+        Task { [weak self] in
+            await withTaskGroup(of: (UUID, String, (key: String, isLinkedWorktree: Bool)?).self) { group in
+                for target in targets {
+                    group.addTask { (target.id, target.path, await GitInspector.repoIdentity(at: target.path)) }
+                }
+                for await (id, path, identity) in group {
+                    guard let self, let s = self.session(id) else { continue }
+                    // Sin git (no es repo o falla): por ruta, si aún no tenía clave.
+                    if identity == nil, !s.awaitingProjectKey { continue }
+                    if let identity, s.isLinkedWorktree != identity.isLinkedWorktree {
+                        s.isLinkedWorktree = identity.isLinkedWorktree
+                    }
+                    self.setProjectKey(ProjectIdentity.key(path: path, commonDir: identity?.key), for: id)
+                }
+            }
+            settled?()
         }
     }
 

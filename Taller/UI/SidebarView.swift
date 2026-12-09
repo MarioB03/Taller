@@ -38,20 +38,19 @@ struct SidebarView: View {
                     let attention = model.attention
                     if !attention.isEmpty {
                         group(title: "Necesitan tu atención", count: attention.count, titleColor: Theme.attentionTitle,
-                              items: attention.map { ($0, nil) }, reorderable: false)
+                              items: attention, reorderable: false)
                     }
-                    // Las que esperan dejan su hueco en Fijadas/Sesiones (conservan su número).
-                    let rows = model.sidebarRows
+                    // Provisional hasta el rediseño de la barra: un título por proyecto (clic para
+                    // plegar) y sus sesiones. Las que esperan dejan su hueco (conservan su número).
                     let waiting = Set(attention.map(\.id))
-                    let pinned = blockItems(rows, block: .pinned, waiting: waiting)
-                    if !pinned.isEmpty {
-                        group(title: "Fijadas", count: nil, titleColor: Theme.tertiaryText,
-                              items: pinned, reorderable: true)
-                    }
-                    let others = blockItems(rows, block: .others, waiting: waiting)
-                    if !others.isEmpty {
-                        group(title: "Sesiones", count: nil, titleColor: Theme.tertiaryText,
-                              items: others, reorderable: true)
+                    ForEach(model.projectSections, id: \.key) { section in
+                        let items = section.collapsed ? [] : section.sessions
+                            .filter { !waiting.contains($0) }
+                            .compactMap(model.session)
+                        group(title: section.name, count: nil, titleColor: Theme.tertiaryText,
+                              items: items, reorderable: true) {
+                            model.toggleProject(section.key)
+                        }
                     }
                     // Debajo de las sesiones y dentro del mismo scroll: no les quita sitio.
                     ProjectsSection(model: model, actions: actions)
@@ -95,15 +94,8 @@ struct SidebarView: View {
         .help("Ir a sesión ⌘K")
     }
 
-    /// Filas que pinta un bloque (sin ocultas ni en espera), con su sesión.
-    private func blockItems(_ rows: [SidebarRow], block: SidebarBlock, waiting: Set<UUID>) -> [(SessionModel, SidebarRow?)] {
-        SidebarLayout.displayRows(rows, block: block, waiting: waiting).compactMap { row in
-            model.session(row.id).map { ($0, row) }
-        }
-    }
-
-    private func group(title: String, count: Int?, titleColor: Color, items: [(SessionModel, SidebarRow?)],
-                       reorderable: Bool) -> some View {
+    private func group(title: String, count: Int?, titleColor: Color, items: [SessionModel],
+                       reorderable: Bool, toggle: (() -> Void)? = nil) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
                 Text(title)
@@ -117,6 +109,8 @@ struct SidebarView: View {
             .foregroundStyle(titleColor)
             .padding(.horizontal, 8)
             .padding(.bottom, 4)
+            .contentShape(Rectangle())
+            .onTapGesture { toggle?() }
             // Solo el grupo de atención tiene contador: su atajo va en la ayuda.
             .help(count == nil ? "" : "Ir a la siguiente que espera respuesta ⌘⇧A")
             .accessibilityElement(children: .combine)
@@ -124,10 +118,9 @@ struct SidebarView: View {
 
             let dimmed = reorderable ? draggedRows(items) : []
             let marker = reorderable ? dropHover?.marker : nil
-            ForEach(items, id: \.0.id) { session, layout in
+            ForEach(items) { session in
                 let row = SessionRow(
                     session: session,
-                    layout: layout,
                     shortcut: model.shortcutNumber(for: session.id),
                     isSelected: session.id == model.selectedID,
                     isSecondary: session.id == model.secondary?.id,
@@ -146,8 +139,8 @@ struct SidebarView: View {
         }
     }
 
-    /// Arrastrar una fila de Fijadas o Sesiones sobre otra la coloca en su sitio (el modelo decide
-    /// si se mueve el grupo o la hija, y no hace nada entre bloques). Se arrastra un tipo propio
+    /// Arrastrar una fila sobre otra de su proyecto la coloca en su sitio (el modelo decide
+    /// si se puede; entre proyectos no hace nada). Se arrastra un tipo propio
     /// de la app (`SessionRowDrag`), no texto: la terminal y otras apps lo ignoran.
     private func reorderableRow(_ row: SessionRow, session: SessionModel) -> some View {
         draggableRow(row, session: session)
@@ -189,19 +182,10 @@ struct SidebarView: View {
             }
     }
 
-    /// Filas que se atenúan mientras se arrastra: la arrastrada y, si es una cabeza (real o
-    /// provisional), las hijas que se pintan debajo de ella.
-    private func draggedRows(_ items: [(SessionModel, SidebarRow?)]) -> Set<UUID> {
-        guard let dragging = window.draggingSession,
-              let index = items.firstIndex(where: { $0.0.id == dragging })
-        else { return [] }
-        var result: Set<UUID> = [dragging]
-        guard items[index].1?.isChild == false else { return result }
-        for (session, layout) in items[(index + 1)...] {
-            guard layout?.isChild == true else { break }
-            result.insert(session.id)
-        }
-        return result
+    /// Filas que se atenúan mientras se arrastra: la arrastrada, si está en el grupo.
+    private func draggedRows(_ items: [SessionModel]) -> Set<UUID> {
+        guard let dragging = window.draggingSession, items.contains(where: { $0.id == dragging }) else { return [] }
+        return [dragging]
     }
 
     /// Se evalúa al empezar el arrastre: anota qué fila se arrastra.

@@ -21,12 +21,12 @@ final class SessionModel: Identifiable {
     @ObservationIgnored var toolsInFlight = 0
     @ObservationIgnored var answeredSinceToolStart = false
     var git: GitInfo?
-    /// Clave del repo (`GitInfo.commonDir`) para anidar en la barra un worktree sin padre bajo la
-    /// carpeta principal de su repo. `nil` sin git o hasta que llega la primera inspección. No se
-    /// guarda. Lo mantiene `AppModel`.
-    var repoKey: String?
-    /// La carpeta es un worktree enlazado (git-dir ≠ git-common-dir). Llega con `repoKey`; `false`
-    /// hasta entonces. No se guarda. Lo mantiene `AppModel`.
+    /// Aún no se sabe su proyecto (sesión recién creada, o del arranque sin clave guardada): no
+    /// sale en ninguna sección de la barra hasta que llega la clave o vence el límite de 0,5 s.
+    /// Lo mantiene `AppModel`.
+    var awaitingProjectKey = false
+    /// La carpeta es un worktree enlazado (git-dir ≠ git-common-dir). Llega con la primera
+    /// consulta a git; `false` hasta entonces. No se guarda. Lo mantiene `AppModel`.
     var isLinkedWorktree = false
     /// Sube cada vez que termina una comprobación de git (tras cada herramienta, cada `Stop` y
     /// cada 10 s si está a la vista): el panel de cambios se recarga con ella aunque los totales

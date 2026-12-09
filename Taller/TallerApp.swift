@@ -142,7 +142,7 @@ private struct TallerCommands: Commands {
                 SessionStyleMenu(model: model, id: id)
                     .disabled(!actions.window.isVisible)
             } else {
-                Button("Fijar arriba") {}.disabled(true)
+                Button("Fijar proyecto") {}.disabled(true)
                 Menu("Color") {}.disabled(true)
             }
             Divider()
