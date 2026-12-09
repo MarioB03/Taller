@@ -32,13 +32,20 @@ struct SidebarView: View {
                     let attention = model.attention
                     if !attention.isEmpty {
                         group(title: "Necesitan tu atención", count: attention.count, titleColor: Theme.attentionTitle,
-                              sessions: attention, reorderable: false)
+                              items: attention.map { ($0, nil) }, reorderable: false)
                     }
-                    let others = model.others
+                    // Las que esperan dejan su hueco en Fijadas/Sesiones (conservan su número).
+                    let rows = model.sidebarRows
+                    let waiting = Set(attention.map(\.id))
+                    let pinned = blockItems(rows, block: .pinned, waiting: waiting)
+                    if !pinned.isEmpty {
+                        group(title: "Fijadas", count: nil, titleColor: Theme.tertiaryText,
+                              items: pinned, reorderable: true)
+                    }
+                    let others = blockItems(rows, block: .others, waiting: waiting)
                     if !others.isEmpty {
-                        // Solo se reordena aquí; el orden de fondo (y los atajos) es el de la lista completa.
                         group(title: "Sesiones", count: nil, titleColor: Theme.tertiaryText,
-                              sessions: others, reorderable: true)
+                              items: others, reorderable: true)
                     }
                     // Debajo de las sesiones y dentro del mismo scroll: no les quita sitio.
                     ProjectsSection(model: model, actions: actions)
@@ -82,7 +89,15 @@ struct SidebarView: View {
         .help("Ir a sesión ⌘K")
     }
 
-    private func group(title: String, count: Int?, titleColor: Color, sessions: [SessionModel], reorderable: Bool) -> some View {
+    /// Filas que pinta un bloque (sin ocultas ni en espera), con su sesión.
+    private func blockItems(_ rows: [SidebarRow], block: SidebarBlock, waiting: Set<UUID>) -> [(SessionModel, SidebarRow?)] {
+        SidebarLayout.displayRows(rows, block: block, waiting: waiting).compactMap { row in
+            model.session(row.id).map { ($0, row) }
+        }
+    }
+
+    private func group(title: String, count: Int?, titleColor: Color, items: [(SessionModel, SidebarRow?)],
+                       reorderable: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
                 Text(title)
@@ -101,9 +116,10 @@ struct SidebarView: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
 
-            ForEach(sessions) { session in
+            ForEach(items, id: \.0.id) { session, layout in
                 let row = SessionRow(
                     session: session,
+                    layout: layout,
                     shortcut: model.shortcutNumber(for: session.id),
                     isSelected: session.id == model.selectedID,
                     isSecondary: session.id == model.secondary?.id,
@@ -119,8 +135,9 @@ struct SidebarView: View {
         }
     }
 
-    /// Arrastrar una fila de "Sesiones" sobre otra la coloca en su sitio. Se arrastra un tipo
-    /// propio de la app (`SessionRowDrag`), no texto: la terminal y otras apps lo ignoran.
+    /// Arrastrar una fila de Fijadas o Sesiones sobre otra la coloca en su sitio (el modelo decide
+    /// si se mueve el grupo o la hija, y no hace nada entre bloques). Se arrastra un tipo propio
+    /// de la app (`SessionRowDrag`), no texto: la terminal y otras apps lo ignoran.
     private func reorderableRow(_ row: SessionRow, session: SessionModel) -> some View {
         row
             .draggable(beginDrag(session)) {
@@ -134,8 +151,7 @@ struct SidebarView: View {
             .dropDestination(for: SessionRowDrag.self) { items, _ in
                 dropTarget = nil
                 dragging = nil
-                guard let id = items.first?.id, id != session.id,
-                      model.others.contains(where: { $0.id == id }) else { return false }
+                guard let id = items.first?.id, id != session.id else { return false }
                 model.move(id, onto: session.id)
                 return true
             } isTargeted: { targeted in

@@ -6,6 +6,8 @@ struct SessionToolbar: View {
     let session: SessionModel
     let isSplit: Bool
     let sessionCount: Int
+    /// Color elegido para el avatar; `nil` es el automático.
+    var colorIndex: Int? = nil
     let actions: AppActions
 
     /// Sesión en la que hay un `/clear` pendiente de confirmar (el diálogo la recuerda aunque
@@ -20,9 +22,12 @@ struct SessionToolbar: View {
     var body: some View {
         HStack(spacing: 16) {
             HStack(spacing: 14) {
-                Text(session.displayName)
-                    .font(Theme.chrome(14, .semibold))
-                    .lineLimit(1)
+                HStack(spacing: 8) {
+                    RepoAvatarView(name: session.displayName, size: 16, colorIndex: colorIndex)
+                    Text(session.displayName)
+                        .font(Theme.chrome(14, .semibold))
+                        .lineLimit(1)
+                }
                 if let git = session.git {
                     branchChip(git.branch, worktree: git.isLinkedWorktree)
                     Button(action: actions.toggleChanges) {

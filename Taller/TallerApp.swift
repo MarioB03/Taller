@@ -124,6 +124,13 @@ private struct TallerCommands: Commands {
                 if let id = actions.focusedID { actions.newWorktree(from: id) }
             }
             .disabled(!actions.window.isVisible || actions.focused?.git == nil)
+            if let id = actions.focusedID {
+                SessionStyleMenu(model: model, id: id)
+                    .disabled(!actions.window.isVisible)
+            } else {
+                Button("Fijar arriba") {}.disabled(true)
+                Menu("Color") {}.disabled(true)
+            }
             Divider()
             Button("Panel izquierdo") { actions.focus(.primary) }
                 .keyboardShortcut("[")

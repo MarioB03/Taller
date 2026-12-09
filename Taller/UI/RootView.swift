@@ -26,7 +26,8 @@ struct RootView: View {
         VStack(spacing: 0) {
             if let focused = actions.focused {
                 SessionToolbar(session: focused, isSplit: model.isSplit,
-                               sessionCount: model.sessions.count, actions: actions)
+                               sessionCount: model.sessions.count,
+                               colorIndex: model.colorIndex(for: focused.id), actions: actions)
             } else {
                 Color.clear.frame(height: Theme.toolbarHeight)
             }

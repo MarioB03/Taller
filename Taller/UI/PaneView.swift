@@ -302,7 +302,7 @@ struct PaneArea: View {
                     .offset(x: -1)
             }
             if pane.showsHeader {
-                PaneHeader(session: pane.session)
+                PaneHeader(session: pane.session, colorIndex: model.colorIndex(for: pane.session.id))
                     .frame(height: Theme.paneHeaderHeight)
                     .contentShape(Rectangle())
                     .onTapGesture { actions.focus(pane.id) }
@@ -369,11 +369,14 @@ struct PaneArea: View {
 /// Cabecera fina de cada panel en pantalla dividida.
 private struct PaneHeader: View {
     let session: SessionModel
+    /// Color elegido para el avatar; `nil` es el automático.
+    var colorIndex: Int? = nil
 
     var body: some View {
         let style = Theme.style(for: session.status)
         HStack(spacing: 8) {
             StatusDot(color: style.dot)
+            RepoAvatarView(name: session.displayName, size: 14, colorIndex: colorIndex)
             Text(session.displayName)
                 .font(Theme.chrome(12, .medium))
                 .lineLimit(1)

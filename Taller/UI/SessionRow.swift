@@ -1,9 +1,13 @@
+import AppKit
 import SwiftUI
 import TallerCore
 
 /// Fila de la barra lateral: icono, nombre, atajo, rama y estado con actividad.
 struct SessionRow: View {
     let session: SessionModel
+    /// Su sitio en Fijadas/Sesiones (hija, cabeza de grupo); `nil` en "Necesitan tu atención",
+    /// donde no se anida.
+    var layout: SidebarRow? = nil
     let shortcut: Int?
     let isSelected: Bool
     /// Está en el panel derecho de la pantalla dividida.
@@ -13,6 +17,22 @@ struct SessionRow: View {
     let actions: AppActions
 
     @State private var hovering = false
+
+    /// Sangría de las hijas de un grupo.
+    private static let childIndent: CGFloat = 18
+
+    private var model: AppModel { actions.model }
+    private var isChild: Bool { layout?.isChild ?? false }
+    private var avatarSize: CGFloat { isChild ? 18 : 22 }
+    private var indent: CGFloat { isChild ? Self.childIndent : 0 }
+    /// Repo del grupo si esta fila es su cabeza (real o provisional) y tiene hijas.
+    private var headGroupKey: String? {
+        guard let layout, !layout.isChild, layout.childCount > 0 else { return nil }
+        return layout.groupKey
+    }
+    private var isCollapsed: Bool {
+        headGroupKey.map(model.collapsedGroups.contains) ?? false
+    }
 
     var body: some View {
         // Los botones del permiso van fuera del botón de la fila: dentro de otro botón no
@@ -35,7 +55,13 @@ struct SessionRow: View {
                 RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Theme.accent, lineWidth: 1.5)
             }
         }
+        .overlay(alignment: .topLeading) {
+            if let key = headGroupKey {
+                groupToggle(key)
+            }
+        }
         .onHover { hovering = $0 }
+        .padding(.leading, indent)
         .contextMenu {
             Button("Renombrar…") { actions.rename(session.id) }
             Button("Argumentos de Claude Code…") { actions.editArguments(session.id) }
@@ -44,11 +70,31 @@ struct SessionRow: View {
                 Button("Nueva sesión en un worktree…") { actions.newWorktree(from: session.id) }
             }
             Divider()
+            SessionStyleMenu(model: model, id: session.id)
+            Divider()
             Button("Cerrar sesión") { actions.requestClose(session.id) }
             if session.git?.isLinkedWorktree == true {
                 Button("Cerrar y eliminar worktree…") { actions.requestRemoveWorktree(session.id) }
             }
         }
+    }
+
+    /// Triángulo de plegar el grupo, en el margen izquierdo de la cabeza (antes del avatar). Se
+    /// ve al pasar el ratón o si el grupo está plegado.
+    private func groupToggle(_ key: String) -> some View {
+        let collapsed = isCollapsed
+        return Button { model.toggleGroup(key) } label: {
+            Image(systemName: collapsed ? "chevron.right" : "chevron.down")
+                .font(.system(size: 7, weight: .bold))
+                .foregroundStyle(Theme.mutedText)
+                .frame(width: 10, height: 24)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .offset(x: -1, y: 6)
+        .opacity(hovering || collapsed ? 1 : 0)
+        .help(collapsed ? "Mostrar las sesiones del mismo repo" : "Ocultar las sesiones del mismo repo")
+        .accessibilityLabel(collapsed ? "Desplegar grupo" : "Plegar grupo")
     }
 
     /// Ayuda de la fila: el título completo y el último prompt (la fila los corta a una línea).
@@ -77,14 +123,22 @@ struct SessionRow: View {
     private func content(activity: String) -> some View {
         let style = Theme.style(for: session.status)
         return HStack(alignment: .top, spacing: 9) {
-            RepoAvatarView(name: session.displayName, size: 22)
-                .padding(.top, 1)
+            RepoAvatarView(name: session.displayName, size: avatarSize, colorIndex: model.colorIndex(for: session.id))
+                .padding(.top, isChild ? 2 : 1)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
                     Text(session.displayName)
                         .font(Theme.chrome(13, isSelected ? .semibold : .medium))
                         .lineLimit(1)
                         .truncationMode(.tail)
+                    if isCollapsed, let count = layout?.childCount {
+                        Text("+\(count)")
+                            .font(Theme.chrome(12))
+                            .monospacedDigit()
+                            .foregroundStyle(Theme.mutedText)
+                            .fixedSize()
+                            .help(count == 1 ? "1 sesión más del mismo repo" : "\(count) sesiones más del mismo repo")
+                    }
                     Spacer(minLength: 0)
                     if let gauge = session.contextGauge, gauge.level >= .warning {
                         Text("\(gauge.percent) %")
@@ -100,30 +154,13 @@ struct SessionRow: View {
                             .opacity(hovering ? 1 : 0)
                     }
                 }
-                if let topic = session.topic {
-                    Text(topic)
-                        .font(Theme.chrome(12))
-                        .foregroundStyle(Theme.secondaryText)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                }
-                if let git = session.git {
-                    HStack(spacing: 6) {
-                        Text(git.branch)
-                            .foregroundStyle(Theme.tertiaryText)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        if git.files > 0 {
-                            Text("●")
-                                .foregroundStyle(Theme.attentionTitle)
-                                .help("\(git.files) \(git.files == 1 ? "fichero" : "ficheros") sin commitear")
-                        }
-                        let sync = SessionText.aheadBehind(ahead: git.ahead, behind: git.behind)
-                        if !sync.isEmpty {
-                            Text(sync).foregroundStyle(Theme.tertiaryText).fixedSize()
-                        }
-                    }
-                    .font(Theme.mono(11))
+                // En una hija el nombre suele repetir el del repo: la rama sube y el tema baja.
+                if isChild {
+                    branchLine(color: Theme.secondaryText)
+                    topicLine
+                } else {
+                    topicLine
+                    branchLine(color: Theme.tertiaryText)
                 }
                 HStack(spacing: 6) {
                     StatusDot(color: style.dot)
@@ -142,6 +179,39 @@ struct SessionRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText(activity: activity))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    @ViewBuilder
+    private var topicLine: some View {
+        if let topic = session.topic {
+            Text(topic)
+                .font(Theme.chrome(12))
+                .foregroundStyle(Theme.secondaryText)
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+    }
+
+    @ViewBuilder
+    private func branchLine(color: Color) -> some View {
+        if let git = session.git {
+            HStack(spacing: 6) {
+                Text(git.branch)
+                    .foregroundStyle(color)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if git.files > 0 {
+                    Text("●")
+                        .foregroundStyle(Theme.attentionTitle)
+                        .help("\(git.files) \(git.files == 1 ? "fichero" : "ficheros") sin commitear")
+                }
+                let sync = SessionText.aheadBehind(ahead: git.ahead, behind: git.behind)
+                if !sync.isEmpty {
+                    Text(sync).foregroundStyle(Theme.tertiaryText).fixedSize()
+                }
+            }
+            .font(Theme.mono(11))
+        }
     }
 
     /// Lo que pide Claude Code y los botones para responder sin ir a la terminal. Alineado con
@@ -163,7 +233,7 @@ struct SessionRow: View {
                     .foregroundStyle(Theme.secondaryText)
             }
         }
-        .padding(.leading, 8 + 22 + 9)
+        .padding(.leading, 8 + avatarSize + 9)
         .padding(.trailing, 8)
         .padding(.bottom, 7)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -205,8 +275,50 @@ struct SessionRow: View {
         if let gauge = session.contextGauge, gauge.level >= .warning {
             parts.append("contexto al \(gauge.percent) por ciento")
         }
+        if isCollapsed, let count = layout?.childCount {
+            parts.append(count == 1 ? "1 sesión más del mismo repo, plegada" : "\(count) sesiones más del mismo repo, plegadas")
+        }
         if let shortcut { parts.append("Comando \(shortcut)") }
         if isSecondary { parts.append("panel derecho") }
         return parts.joined(separator: ", ")
+    }
+}
+
+/// *Fijar arriba* / *Dejar de fijar* y el submenú *Color*: en el menú contextual de la fila y en
+/// el menú Sesión.
+struct SessionStyleMenu: View {
+    let model: AppModel
+    let id: UUID
+
+    var body: some View {
+        let pinned = model.isPinned(id)
+        Button(pinned ? "Dejar de fijar" : "Fijar arriba") { model.setPinned(!pinned, for: id) }
+        let current = model.colorIndex(for: id)
+        Menu("Color") {
+            Toggle("Automático", isOn: Binding(get: { current == nil }, set: { _ in model.setColor(nil, for: id) }))
+            Divider()
+            ForEach(Theme.avatarColorNames.indices, id: \.self) { index in
+                Toggle(isOn: Binding(get: { current == index }, set: { _ in model.setColor(index, for: id) })) {
+                    Label {
+                        Text(Theme.avatarColorNames[index])
+                    } icon: {
+                        Image(nsImage: Self.swatch(index))
+                    }
+                }
+            }
+        }
+    }
+
+    /// Muestra del tono para el menú: un círculo del color de las iniciales del avatar. No es
+    /// plantilla, así que el menú respeta su color; se dibuja con la apariencia del menú.
+    private static func swatch(_ index: Int) -> NSImage {
+        let color = NSColor(Theme.avatarPalette[index].foreground)
+        let image = NSImage(size: NSSize(width: 12, height: 12), flipped: false) { rect in
+            color.setFill()
+            NSBezierPath(ovalIn: rect.insetBy(dx: 1, dy: 1)).fill()
+            return true
+        }
+        image.isTemplate = false
+        return image
     }
 }
