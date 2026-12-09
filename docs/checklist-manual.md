@@ -206,18 +206,24 @@ Plegado y ancho
 
 Anidado, fijadas y números
 
-- [ ] Un worktree de un repo con otra sesión del mismo repo abierta aparece anidado bajo ella (sangría y triángulo); un repo sin git o cuyo `rev-parse` falla va suelto, nunca anidado con otro.
-- [ ] Fijar una sesión (clic derecho o menú *Sesión*) la sube a *Fijadas*; ⌘1…⌘9 siguen el orden visible: fijadas primero, luego por repo.
+- [ ] Abrir la misma carpeta dos veces desde la paleta (⌘N) da dos sesiones sueltas, sin sangría ni triángulo.
+- [ ] Un worktree creado desde una sesión aparece anidado bajo esa sesión (sangría y triángulo).
+- [ ] Una conversación retomada desde una sesión aparece anidada bajo esa sesión.
+- [ ] Un worktree abierto desde la paleta se anida bajo la sesión de la carpeta principal de su repo si hay una abierta; si no, va suelto, y se anida en cuanto se abre la carpeta principal.
+- [ ] La opción worktree de la paleta toma como padre la primera sesión de esa carpeta.
+- [ ] Un repo sin git o cuyo `rev-parse` falla va suelto, nunca anidado con otro.
+- [ ] Cerrar la madre de un grupo deja a sus hijas sueltas, en el mismo sitio de la barra.
+- [ ] Los grupos que estaban plegados antes de esta versión aparecen desplegados una vez; plegarlos de nuevo se recuerda.
+- [ ] Fijar una sesión (clic derecho o menú *Sesión*) la sube a *Fijadas*; ⌘1…⌘9 siguen el orden visible: fijadas primero, luego el resto en el orden de la barra.
 - [ ] Una sesión que entra en *Necesitan tu atención* y vuelve a salir no cambia en ningún momento los números ⌘1…⌘9 de las demás.
 - [ ] Madre de un grupo en espera: en *Sesiones* la primera hija hace de cabeza (con `+N` si el grupo está plegado) y ninguna hija queda sangrada bajo una madre ausente.
-- [ ] Cerrar la madre de un grupo: la siguiente hija pasa a madre; un grupo que queda con una sola sesión pierde el triángulo y la sangría.
 - [ ] Plegar un grupo con una hija seleccionada: la selección pasa a la madre y la terminal con foco no queda oculta.
 - [ ] El triángulo de plegar es fácil de acertar con el ratón (la zona de clic es mayor que el dibujo) y un clic en él no selecciona la fila.
 - [ ] Tras fijar o cambiar el color de una sesión, el menú *Sesión* de la barra de menús ya refleja el cambio sin tener que reabrir la app.
 - [ ] Clic derecho en la cabeza de un grupo › *Plegar grupo* / *Desplegar grupo* hace lo mismo que el triángulo; en una hija o en una sesión suelta no aparece. Con VoiceOver, la acción *Plegar grupo* de la fila también pliega.
 - [ ] Los grupos plegados siguen plegados al cerrar y volver a abrir Taller.
 - [ ] Ir a una hija oculta (por ⌘K, el aviso, el menú de la barra de menús o ⌘⇧A) despliega su grupo y la deja seleccionada a la vista.
-- [ ] Con tres sesiones de dos repos esperando (registro A y C del mismo repo, B de otro), *Necesitan tu atención*, ⌘K y el menú de la barra de menús las listan en el orden de la barra (A, C, B), y ⌘⇧A desde A va a C.
+- [ ] Con tres sesiones de dos repos esperando (A y C en el mismo grupo, B suelta), *Necesitan tu atención*, ⌘K y el menú de la barra de menús las listan en el orden de la barra (A, C, B), y ⌘⇧A desde A va a C.
 
 Arrastrar
 
@@ -225,13 +231,14 @@ Arrastrar
 - [ ] Arrastrar una hija la reordena dentro de su grupo; si queda la primera, pasa a madre y la anterior madre a hija.
 - [ ] Con la madre en espera, arrastrar la cabeza provisional (la primera hija) mueve el grupo entero.
 - [ ] Soltar entre *Fijadas* y *Sesiones*, o una hija fuera de su grupo, no cambia nada (ni el orden ni los números ⌘1…⌘9).
+- [ ] Soltar una hija sobre la cabeza de su propio grupo no la mueve y no muestra línea de inserción.
 
 Arrastrar sesiones
 
 - [ ] Al reordenar aparece una línea de inserción (con un punto al inicio) en el hueco exacto donde caerá la sesión: encima de la fila destino si sube, debajo si baja. Comprobarlo subiendo y bajando.
 - [ ] Arrastrando una madre (o una sesión suelta) sobre un grupo, la línea va en el límite del grupo, no entre sus filas.
 - [ ] La fila arrastrada, y las hijas visibles si es una madre, quedan atenuadas mientras dura el arrastre.
-- [ ] Sobre un destino no válido (otro bloque, una hija fuera de su grupo, la misma fila) no hay línea.
+- [ ] Sobre un destino no válido (otro bloque, una hija fuera de su grupo, la misma fila, la cabeza de su propio grupo) no hay línea.
 - [ ] Al soltar, el cambio de orden se anima (unos 0,2 s).
 - [ ] Al reordenar una hija, la línea empieza en la columna de las madres (no respeta la sangría): anotar si molesta.
 - [ ] Si durante el arrastre una sesión pasa a esperar, la línea puede quedarse donde estaba hasta mover el cursor a otra fila (comportamiento conocido).
@@ -247,6 +254,18 @@ Arrastrar sesiones
 - [ ] Con Estadísticas abiertas, soltar en una mitad cierra Estadísticas y deja la pantalla dividida.
 - [ ] Con el panel de cambios superpuesto (ventana estrecha), la capa de dividir lo cubre y se puede soltar en la mitad derecha.
 - [ ] Después de arrastrar sesiones, arrastrar un fichero de Finder o una imagen a la terminal sigue pegando su ruta como antes (la capa no aparece ni interfiere).
+
+Pantalla dividida
+
+- [ ] Al pasar el ratón por la cabecera de cada panel aparece una × con la ayuda "Quitar de la pantalla dividida".
+- [ ] × en el panel izquierdo: el derecho queda a pantalla completa, seleccionado y con el foco.
+- [ ] × en el panel derecho: el izquierdo queda a pantalla completa, seleccionado y con el foco.
+- [ ] Quitar un panel no cierra su sesión: sigue en la barra lateral y se puede volver a abrir.
+- [ ] Arrastrar la línea entre paneles mueve solo la línea (resaltada con el color de acento); los paneles cambian de ancho al soltar y las terminales no se redimensionan a mitad del arrastre.
+- [ ] Ningún panel baja de 320 pt; en una ventana tan estrecha que no caben dos, quedan al 50/50.
+- [ ] Doble clic en la línea vuelve a 50/50.
+- [ ] El ancho elegido se conserva al cerrar y volver a abrir Taller.
+- [ ] Con VoiceOver, la cabecera de cada panel ofrece la acción "Quitar de la pantalla dividida".
 
 Color
 
