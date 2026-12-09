@@ -10,12 +10,18 @@ struct SidebarView: View {
     let actions: AppActions
     let player: PlayerModel
 
-    /// Fila sobre la que se está arrastrando otra sesión.
-    @State private var dropTarget: UUID?
-    /// Fila que se está arrastrando (la última que empezó un arrastre).
-    @State private var dragging: UUID?
-    /// Tarea que limpia `dragging` al soltar el botón; se cancela al empezar otro arrastre.
+    /// Fila sobre la que se está arrastrando otra sesión y la línea de inserción que le toca
+    /// (`nil` si soltar ahí no movería nada).
+    @State private var dropHover: DropHover?
+    /// Tarea que limpia `window.draggingSession` al soltar el botón; se cancela al empezar otro arrastre.
     @State private var dragReset: Task<Void, Never>?
+
+    private struct DropHover: Equatable {
+        let target: UUID
+        let marker: InsertionMarker?
+    }
+
+    private var window: WindowState { actions.window }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -116,6 +122,8 @@ struct SidebarView: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
 
+            let dimmed = reorderable ? draggedRows(items) : []
+            let marker = reorderable ? dropHover?.marker : nil
             ForEach(items, id: \.0.id) { session, layout in
                 let row = SessionRow(
                     session: session,
@@ -123,7 +131,8 @@ struct SidebarView: View {
                     shortcut: model.shortcutNumber(for: session.id),
                     isSelected: session.id == model.selectedID,
                     isSecondary: session.id == model.secondary?.id,
-                    isDropTarget: dropTarget == session.id,
+                    insertion: marker?.anchor == session.id ? marker?.edge : nil,
+                    isDragged: dimmed.contains(session.id),
                     actions: actions
                 )
                 if reorderable {
@@ -149,23 +158,41 @@ struct SidebarView: View {
                     .background(Theme.selectedRow, in: RoundedRectangle(cornerRadius: 8))
             }
             .dropDestination(for: SessionRowDrag.self) { items, _ in
-                dropTarget = nil
-                dragging = nil
+                dropHover = nil
+                window.draggingSession = nil
                 guard let id = items.first?.id, id != session.id else { return false }
-                return model.move(id, onto: session.id)
+                return withAnimation(.easeInOut(duration: 0.2)) {
+                    model.move(id, onto: session.id)
+                }
             } isTargeted: { targeted in
-                // La fila arrastrada no se resalta como destino de sí misma.
-                if targeted && session.id != dragging {
-                    dropTarget = session.id
-                } else if dropTarget == session.id {
-                    dropTarget = nil
+                if targeted {
+                    // Sin arrastre conocido (otra ventana) o sobre sí misma no hay línea.
+                    let marker = window.draggingSession.flatMap { model.insertionMarker(moving: $0, onto: session.id) }
+                    dropHover = DropHover(target: session.id, marker: marker)
+                } else if dropHover?.target == session.id {
+                    dropHover = nil
                 }
             }
     }
 
+    /// Filas que se atenúan mientras se arrastra: la arrastrada y, si es una cabeza (real o
+    /// provisional), las hijas que se pintan debajo de ella.
+    private func draggedRows(_ items: [(SessionModel, SidebarRow?)]) -> Set<UUID> {
+        guard let dragging = window.draggingSession,
+              let index = items.firstIndex(where: { $0.0.id == dragging })
+        else { return [] }
+        var result: Set<UUID> = [dragging]
+        guard items[index].1?.isChild == false else { return result }
+        for (session, layout) in items[(index + 1)...] {
+            guard layout?.isChild == true else { break }
+            result.insert(session.id)
+        }
+        return result
+    }
+
     /// Se evalúa al empezar el arrastre: anota qué fila se arrastra.
     private func beginDrag(_ session: SessionModel) -> SessionRowDrag {
-        dragging = session.id
+        window.draggingSession = session.id
         // Un arrastre cancelado no avisa: al soltar el botón se limpia, haya drop o no.
         dragReset?.cancel()
         dragReset = Task { @MainActor in
@@ -173,8 +200,8 @@ struct SidebarView: View {
                 try? await Task.sleep(for: .milliseconds(50))
                 if Task.isCancelled { return }
             }
-            dragging = nil
-            dropTarget = nil
+            window.draggingSession = nil
+            dropHover = nil
         }
         return SessionRowDrag(id: session.id)
     }

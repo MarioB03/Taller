@@ -12,14 +12,19 @@ struct SessionRow: View {
     let isSelected: Bool
     /// Está en el panel derecho de la pantalla dividida.
     var isSecondary = false
-    /// Se está arrastrando otra fila encima.
-    var isDropTarget = false
+    /// Borde en el que se pinta la línea de inserción al arrastrar otra fila; `nil` sin línea.
+    var insertion: InsertionMarker.Edge? = nil
+    /// Es la fila arrastrada o una hija pintada de la madre arrastrada: se atenúa.
+    var isDragged = false
     let actions: AppActions
 
     @State private var hovering = false
 
     /// Sangría de las hijas de un grupo.
     private static let childIndent: CGFloat = 18
+    /// Desplazamiento de la línea de inserción desde el borde de la fila: la mitad del punto (3 pt) más
+    /// la mitad del hueco de 2 pt entre filas, para que quede en medio del hueco.
+    private static let insertionOffset: CGFloat = 4
 
     private var model: AppModel { actions.model }
     private var isChild: Bool { layout?.isChild ?? false }
@@ -56,18 +61,23 @@ struct SessionRow: View {
             }
         }
         .background(rowBackground, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-        .overlay {
-            if isDropTarget {
-                RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Theme.accent, lineWidth: 1.5)
-            }
-        }
         .overlay(alignment: .topLeading) {
             if let key = headGroupKey {
                 groupToggle(key)
             }
         }
         .onHover { hovering = $0 }
+        .opacity(isDragged ? 0.4 : 1)
         .padding(.leading, indent)
+        // En un overlay para no cambiar la altura de la fila; centrada en el hueco entre filas.
+        .overlay(alignment: insertion == .bottom ? .bottom : .top) {
+            if let insertion {
+                insertionLine
+                    .offset(y: insertion == .top ? -Self.insertionOffset : Self.insertionOffset)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
         .contextMenu {
             Button("Renombrar…") { actions.rename(session.id) }
             Button("Argumentos de Claude Code…") { actions.editArguments(session.id) }
@@ -104,6 +114,15 @@ struct SessionRow: View {
         .opacity(hovering || collapsed ? 1 : 0)
         .help(collapsed ? "Mostrar las sesiones del mismo repo" : "Ocultar las sesiones del mismo repo")
         .accessibilityLabel(groupToggleTitle)
+    }
+
+    /// Línea de inserción como la de Finder: punto de 6 pt al inicio y línea de 2 pt.
+    private var insertionLine: some View {
+        HStack(spacing: 0) {
+            Circle().fill(Theme.accent).frame(width: 6, height: 6)
+            Rectangle().fill(Theme.accent).frame(height: 2)
+        }
+        .frame(height: 6)
     }
 
     /// Plegar o desplegar el grupo: en el triángulo, el menú contextual y VoiceOver.

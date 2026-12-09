@@ -378,13 +378,7 @@ final class AppModel {
     @discardableResult
     func move(_ moving: UUID, onto target: UUID) -> Bool {
         let rows = sidebarRows
-        let waiting = waitingIDs
-        // La cabeza provisional de un grupo con la madre en espera arrastra como la madre.
-        let movingID = realHead(forDisplayed: moving, rows: rows, waiting: waiting)
-        let movesGroup = rows.first { $0.id == movingID }.map { !$0.isChild } ?? false
-        // Al mover un grupo da igual qué fila del destino; una hija, en cambio, se suelta sobre
-        // la fila concreta que se ve (también si es la cabeza provisional de su propio grupo).
-        let targetID = movesGroup ? realHead(forDisplayed: target, rows: rows, waiting: waiting) : target
+        let (movingID, targetID) = dropIDs(moving: moving, onto: target, rows: rows, waiting: waitingIDs)
         guard let ids = SidebarLayout.reorder(moving: movingID, onto: targetID, rows: rows),
               ids != registry.records.map(\.id) else { return false }
         registry.reorder(to: ids)
@@ -393,6 +387,47 @@ final class AppModel {
         refreshNames()
         save()
         return true
+    }
+
+    /// Línea de inserción que se ve al pasar `moving` sobre `target` en la barra: la misma
+    /// resolución de ids que `move`, así que hay línea exactamente cuando soltar movería algo.
+    /// Si la fila junto a la que iría no se pinta (espera arriba), la línea pasa a la fila pintada
+    /// más cercana de su grupo: la primera desde ella hacia abajo si es el borde superior, la
+    /// última del grupo si es el inferior. `nil` si no queda ninguna.
+    func insertionMarker(moving: UUID, onto target: UUID) -> InsertionMarker? {
+        let rows = sidebarRows
+        let waiting = waitingIDs
+        let (movingID, targetID) = dropIDs(moving: moving, onto: target, rows: rows, waiting: waiting)
+        guard let marker = SidebarLayout.insertionMarker(moving: movingID, onto: targetID, rows: rows),
+              let index = rows.firstIndex(where: { $0.id == marker.anchor })
+        else { return nil }
+        let painted = Set(SidebarLayout.displayRows(rows, block: rows[index].block, waiting: waiting).map(\.id))
+        if painted.contains(marker.anchor) { return marker }
+        // Grupo de la fila: desde su cabeza hasta la última hija contigua.
+        let head = rows[...index].lastIndex { !$0.isChild } ?? index
+        var end = head
+        while end + 1 < rows.count, rows[end + 1].isChild, rows[end + 1].block == rows[head].block,
+              rows[end + 1].groupKey == rows[head].groupKey {
+            end += 1
+        }
+        let group = rows[head...end]
+        let anchor: SidebarRow? = switch marker.edge {
+        case .top: group[index...].first { painted.contains($0.id) }
+        case .bottom: group.last { painted.contains($0.id) }
+        }
+        return anchor.map { InsertionMarker(anchor: $0.id, edge: marker.edge) }
+    }
+
+    /// Ids que usa el modelo al soltar `moving` (fila pintada) sobre `target`.
+    private func dropIDs(moving: UUID, onto target: UUID, rows: [SidebarRow],
+                         waiting: Set<UUID>) -> (moving: UUID, target: UUID) {
+        // La cabeza provisional de un grupo con la madre en espera arrastra como la madre.
+        let movingID = realHead(forDisplayed: moving, rows: rows, waiting: waiting)
+        let movesGroup = rows.first { $0.id == movingID }.map { !$0.isChild } ?? false
+        // Al mover un grupo da igual qué fila del destino; una hija, en cambio, se suelta sobre
+        // la fila concreta que se ve (también si es la cabeza provisional de su propio grupo).
+        let targetID = movesGroup ? realHead(forDisplayed: target, rows: rows, waiting: waiting) : target
+        return (movingID, targetID)
     }
 
     /// Argumentos extra de `claude` para el repo de la sesión.

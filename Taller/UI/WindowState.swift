@@ -18,6 +18,9 @@ final class WindowState {
     var shortcutsOpen = false
     /// Estadísticas (⌘⇧U) en lugar de las terminales. Siguen vivas debajo, sin teclado.
     var statsOpen = false
+    /// Sesión que se está arrastrando desde la barra lateral (la última que empezó un arrastre).
+    /// Se limpia al soltar el botón, haya drop o no.
+    var draggingSession: UUID?
 
     // MARK: Barra lateral
 
