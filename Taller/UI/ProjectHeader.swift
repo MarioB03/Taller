@@ -20,7 +20,16 @@ struct ProjectHeader: View {
     /// Alto de la cabecera.
     static let height: CGFloat = 26
     /// Lado del avatar del proyecto.
-    private static let avatarSize: CGFloat = 18
+    static let avatarSize: CGFloat = 18
+    /// Margen izquierdo del contenido, ancho del triángulo y hueco entre elementos.
+    private static let leadingPadding: CGFloat = 6
+    private static let chevronWidth: CGFloat = 10
+    private static let spacing: CGFloat = 6
+    /// Dónde empieza el avatar desde el borde de la cabecera: las filas de sesión ponen ahí su
+    /// indicador de estado.
+    static let avatarLeading = leadingPadding + chevronWidth + spacing
+    /// Dónde empieza el nombre del proyecto: las filas de sesión alinean ahí su título.
+    static let nameLeading = avatarLeading + avatarSize + spacing
 
     var body: some View {
         HStack(spacing: 0) {
@@ -46,11 +55,11 @@ struct ProjectHeader: View {
 
     private var toggleButton: some View {
         Button(action: toggle) {
-            HStack(spacing: 6) {
+            HStack(spacing: Self.spacing) {
                 Image(systemName: section.collapsed ? "chevron.right" : "chevron.down")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(hovering ? Theme.secondaryText : Theme.tertiaryText)
-                    .frame(width: 10)
+                    .frame(width: Self.chevronWidth)
                 SessionAvatarView(name: section.name, kind: .claude, size: Self.avatarSize,
                                   colorIndex: model.projectColor(section.key))
                 Text(section.name)
@@ -74,7 +83,7 @@ struct ProjectHeader: View {
                     .monospacedDigit()
                     .foregroundStyle(Theme.mutedText)
             }
-            .padding(.leading, 6)
+            .padding(.leading, Self.leadingPadding)
             .padding(.trailing, 4)
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
@@ -157,7 +166,7 @@ struct ProjectHeader: View {
         if section.collapsed {
             let hidden = { (id: UUID?) in id.map { section.sessions.contains($0) && !waiting.contains($0) } ?? false }
             if hidden(model.selectedID) { return Theme.selectedRow }
-            if hidden(model.secondary?.id) { return Theme.selectedRow.opacity(0.5) }
+            if hidden(model.secondary?.id) { return Theme.secondarySelectedRow }
         }
         return hovering ? Theme.hoverFill : .clear
     }

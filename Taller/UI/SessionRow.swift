@@ -2,13 +2,18 @@ import AppKit
 import SwiftUI
 import TallerCore
 
-/// Fila de la barra lateral: icono, nombre, atajo, rama y estado con actividad.
+/// Fila de sesión de la barra lateral (spec §5): indicador de estado, título y, debajo, qué hace o
+/// qué pide, con el contexto en número y en una barra fina al pie. Sin avatar: va sangrada bajo
+/// la cabecera de su proyecto, con el título alineado con el nombre del proyecto.
 struct SessionRow: View {
     let session: SessionModel
     let shortcut: Int?
     let isSelected: Bool
     /// Está en el panel derecho de la pantalla dividida.
     var isSecondary = false
+    /// Antepone "Proyecto · " al título: fuera de su sección ("Necesitan tu atención") hace falta
+    /// saber de qué proyecto es.
+    var showsProject = false
     /// Borde en el que se pinta la línea de inserción al arrastrar otra fila; `nil` sin línea.
     var insertion: InsertionMarker.Edge? = nil
     /// Es la fila arrastrada: se atenúa.
@@ -20,9 +25,12 @@ struct SessionRow: View {
     /// Desplazamiento de la línea de inserción desde el borde de la fila: la mitad del punto (3 pt) más
     /// la mitad del hueco de 2 pt entre filas, para que quede en medio del hueco.
     private static let insertionOffset: CGFloat = 4
+    /// Lado del indicador de estado.
+    private static let indicatorSize: CGFloat = 12
+    /// Margen derecho del contenido.
+    private static let trailingPadding: CGFloat = 8
 
     private var model: AppModel { actions.model }
-    private let avatarSize: CGFloat = 22
 
     var body: some View {
         rowBody
@@ -51,7 +59,7 @@ struct SessionRow: View {
         VStack(alignment: .leading, spacing: 0) {
             Button { actions.select(session.id) } label: {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    content(activity: activityText(now: context.date))
+                    content(detail: detailText(now: context.date))
                 }
             }
             .buttonStyle(.plain)
@@ -77,7 +85,10 @@ struct SessionRow: View {
             Button("Nueva sesión en un worktree…") { actions.newWorktree(from: session.id) }
         }
         Divider()
-        SessionStyleMenu(model: model, id: session.id)
+        // El color y plegar son del proyecto: están en su cabecera.
+        let key = model.projectKey(for: session.id)
+        let pinned = model.isProjectPinned(key)
+        Button(pinned ? "Dejar de fijar" : "Fijar proyecto") { model.setProjectPinned(!pinned, key: key) }
         Divider()
         Button("Cerrar sesión") { actions.requestClose(session.id) }
         if session.git?.isLinkedWorktree == true {
@@ -85,12 +96,28 @@ struct SessionRow: View {
         }
     }
 
-    /// Ayuda de la fila: el título completo y el último prompt (la fila los corta a una línea).
+    // MARK: Textos
+
+    private var folder: String { (session.record.path as NSString).lastPathComponent }
+
+    /// Línea 1: nombre propio, rama o carpeta; con el proyecto delante si hace falta.
+    private var title: String {
+        let title = model.rowTitle(for: session.id)
+        return showsProject ? "\(model.projectName(for: session.id)) · \(title)" : title
+    }
+
+    /// Línea 2: qué hace, qué pide o el tema y cuándo terminó; la carpeta si es una terminal.
+    private func detailText(now: Date) -> String {
+        if session.folderMissing { return "La carpeta ya no existe" }
+        return SessionText.rowDetail(session.status, kind: session.kind, topic: session.topic, folder: folder,
+                                     waitingSince: session.waitingSince, now: now)
+    }
+
+    /// Ayuda de la fila: la carpeta si el título no la dice, y el tema y el último prompt
+    /// completos (la fila los corta a una línea).
     private var helpText: String {
         var lines: [String] = []
-        // Con nombre propio, la carpeta ya no se ve en la fila.
-        let folder = (session.record.path as NSString).lastPathComponent
-        if !session.displayName.hasPrefix(folder) {
+        if model.rowTitle(for: session.id) != folder {
             lines.append("Carpeta: \(folder)")
         }
         if let title = SessionText.topic(title: session.conversationTitle, lastPrompt: nil) {
@@ -102,95 +129,91 @@ struct SessionRow: View {
         return lines.joined(separator: "\n")
     }
 
-    private func activityText(now: Date) -> String {
-        session.folderMissing
-            ? "La carpeta ya no existe"
-            : SessionText.activity(session.status, now: now, waitingSince: session.waitingSince, kind: session.kind)
-    }
+    // MARK: Contenido
 
-    private func content(activity: String) -> some View {
-        let style = Theme.style(for: session.status)
-        return HStack(alignment: .top, spacing: 9) {
-            SessionAvatarView(name: session.displayName, kind: session.kind, size: avatarSize,
-                              colorIndex: model.colorIndex(for: session.id))
-                .padding(.top, 1)
+    private func content(detail: String) -> some View {
+        let isWaiting = if case .waiting = session.status { true } else { false }
+        return HStack(alignment: .top, spacing: 0) {
+            // El indicador ocupa la columna del avatar de la cabecera, centrado en ella; el texto
+            // empieza donde el nombre del proyecto.
+            StatusIndicator(status: session.status, kind: session.kind, size: Self.indicatorSize)
+                .frame(width: ProjectHeader.avatarSize, height: 16)
+                .padding(.leading, ProjectHeader.avatarLeading)
+                .padding(.trailing, ProjectHeader.nameLeading - ProjectHeader.avatarLeading - ProjectHeader.avatarSize)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 8) {
-                    Text(session.displayName)
-                        .font(Theme.chrome(13, isSelected ? .semibold : .medium))
+                titleLine
+                HStack(spacing: 6) {
+                    Text(detail)
+                        .font(Theme.chrome(12))
+                        .foregroundStyle(isWaiting ? Theme.attentionTitle : Theme.secondaryText)
                         .lineLimit(1)
                         .truncationMode(.tail)
                     Spacer(minLength: 0)
-                    if let gauge = session.contextGauge, gauge.level >= .warning {
+                    if let gauge = session.contextGauge {
                         Text("\(gauge.percent) %")
-                            .font(Theme.mono(11, .semibold))
+                            .font(Theme.mono(11))
                             .foregroundStyle(Theme.context(gauge.level))
+                            .fixedSize()
                             .help("Contexto al \(gauge.percent) %: \(gauge.level.advice)")
                     }
-                    // El atajo solo se ve al pasar el ratón: así la lista no se llena de ⌘1…⌘9.
-                    if let shortcut {
-                        Text("⌘\(shortcut)")
-                            .font(Theme.chrome(11))
-                            .foregroundStyle(Theme.mutedText)
-                            .opacity(hovering ? 1 : 0)
-                    }
                 }
-                topicLine
-                branchLine(color: Theme.tertiaryText)
-                HStack(spacing: 6) {
-                    StatusDot(color: style.dot)
-                    Text(activity)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                if let gauge = session.contextGauge {
+                    ContextBar(gauge: gauge)
+                        .padding(.top, 3)
                 }
-                .font(Theme.chrome(12))
-                .foregroundStyle(style.activity)
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 7)
+        .padding(.trailing, Self.trailingPadding)
+        .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(RoundedRectangle(cornerRadius: 6))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityText(activity: activity))
+        .accessibilityLabel(accessibilityText(detail: detail))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 
-    @ViewBuilder
-    private var topicLine: some View {
-        if let topic = session.topic {
-            Text(topic)
-                .font(Theme.chrome(12))
-                .foregroundStyle(Theme.secondaryText)
+    private var titleLine: some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .font(Theme.chrome(13, isSelected ? .semibold : .regular))
+                .foregroundStyle(isSelected ? Theme.text : Theme.branchText)
                 .lineLimit(1)
                 .truncationMode(.tail)
+            Spacer(minLength: 0)
+            gitMarks
+            // El atajo solo se ve al pasar el ratón: así la lista no se llena de ⌘1…⌘9.
+            if let shortcut {
+                Text("⌘\(shortcut)")
+                    .font(Theme.chrome(11))
+                    .foregroundStyle(Theme.mutedText)
+                    .fixedSize()
+                    .opacity(hovering ? 1 : 0)
+            }
         }
     }
 
+    /// ● si hay cambios sin commitear y ↑↓ respecto a la rama remota.
     @ViewBuilder
-    private func branchLine(color: Color) -> some View {
+    private var gitMarks: some View {
         if let git = session.git {
-            HStack(spacing: 6) {
-                Text(git.branch)
-                    .foregroundStyle(color)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                if git.files > 0 {
-                    Text("●")
-                        .foregroundStyle(Theme.attentionTitle)
-                        .help("\(git.files) \(git.files == 1 ? "fichero" : "ficheros") sin commitear")
-                }
-                let sync = SessionText.aheadBehind(ahead: git.ahead, behind: git.behind)
-                if !sync.isEmpty {
-                    Text(sync).foregroundStyle(Theme.tertiaryText).fixedSize()
-                }
+            if git.files > 0 {
+                Text("●")
+                    .font(Theme.mono(11))
+                    .foregroundStyle(Theme.attentionTitle)
+                    .help("\(git.files) \(git.files == 1 ? "fichero" : "ficheros") sin commitear")
             }
-            .font(Theme.mono(11))
+            let sync = SessionText.aheadBehind(ahead: git.ahead, behind: git.behind)
+            if !sync.isEmpty {
+                Text(sync)
+                    .font(Theme.mono(11))
+                    .foregroundStyle(Theme.tertiaryText)
+                    .fixedSize()
+            }
         }
     }
 
     /// Lo que pide Claude Code y los botones para responder sin ir a la terminal. Alineado con
-    /// el texto de la fila (detrás del avatar).
+    /// el texto de la fila.
     private func permissionBar(_ permission: PendingPermission) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             if permission.activity != nil {
@@ -208,8 +231,8 @@ struct SessionRow: View {
                     .foregroundStyle(Theme.secondaryText)
             }
         }
-        .padding(.leading, 8 + avatarSize + 9)
-        .padding(.trailing, 8)
+        .padding(.leading, ProjectHeader.nameLeading)
+        .padding(.trailing, Self.trailingPadding)
         .padding(.bottom, 7)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -230,24 +253,23 @@ struct SessionRow: View {
               : "Pulsa Esc en el diálogo de Claude Code: no permitir")
     }
 
-    /// Seleccionada: fondo plano. Panel derecho: el mismo a media opacidad. Encima: el de hover.
+    /// Seleccionada: el acento. Panel derecho: el mismo, más tenue. Si no, el de pasar el ratón.
     private var rowBackground: Color {
         if isSelected { return Theme.selectedRow }
-        if isSecondary { return Theme.selectedRow.opacity(0.5) }
+        if isSecondary { return Theme.secondarySelectedRow }
         return hovering ? Theme.hoverFill : .clear
     }
 
-    private func accessibilityText(activity: String) -> String {
-        var parts = [session.displayName]
-        if let topic = session.topic { parts.append(topic) }
+    private func accessibilityText(detail: String) -> String {
+        var parts = [model.rowTitle(for: session.id), "proyecto \(model.projectName(for: session.id))"]
         if let git = session.git {
             parts.append(git.isLinkedWorktree ? "worktree en la rama \(git.branch)" : "rama \(git.branch)")
             if git.files > 0 { parts.append("cambios sin commitear") }
             let sync = SessionText.aheadBehindSummary(ahead: git.ahead, behind: git.behind)
             if !sync.isEmpty { parts.append(sync) }
         }
-        parts.append(activity)
-        if let gauge = session.contextGauge, gauge.level >= .warning {
+        parts.append(detail)
+        if let gauge = session.contextGauge {
             parts.append("contexto al \(gauge.percent) por ciento")
         }
         if let shortcut { parts.append("Comando \(shortcut)") }
@@ -256,8 +278,90 @@ struct SessionRow: View {
     }
 }
 
-/// *Fijar proyecto* / *Dejar de fijar* y el submenú *Color*, sobre el proyecto de la sesión: en
-/// el menú contextual de la fila y en el menú Sesión.
+/// Indicador de estado de la fila (spec §5): anillo que gira (trabajando), punto naranja
+/// (espera), ✓ (terminado), círculo vacío (sin arrancar o Claude cerrado) o el icono de
+/// terminal (las terminales no tienen estado de Claude).
+private struct StatusIndicator: View {
+    let status: SessionStatus
+    let kind: SessionKind
+    let size: CGFloat
+
+    var body: some View {
+        Group {
+            if kind == .terminal {
+                Image(systemName: "terminal")
+                    .font(.system(size: size - 1))
+                    .foregroundStyle(Theme.mutedText)
+            } else {
+                switch status {
+                case .working:
+                    WorkingRing(size: size)
+                case .waiting:
+                    Circle()
+                        .fill(Theme.attentionTitle)
+                        .frame(width: size * 0.6, height: size * 0.6)
+                case .idle:
+                    Image(systemName: "checkmark")
+                        .font(.system(size: size - 2, weight: .semibold))
+                        .foregroundStyle(Theme.added.opacity(0.7))
+                case .notStarted, .claudeExited:
+                    Circle()
+                        .strokeBorder(Theme.mutedText, lineWidth: 1.2)
+                        .frame(width: size - 2, height: size - 2)
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Anillo de "trabajando": da una vuelta por segundo; quieto con *Reducir movimiento*. El
+/// ángulo sale de la hora, así que no depende de animaciones que la barra pueda interrumpir.
+private struct WorkingRing: View {
+    let size: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        if reduceMotion {
+            ring(angle: .zero)
+        } else {
+            TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
+                let seconds = context.date.timeIntervalSinceReferenceDate
+                ring(angle: .degrees(seconds.truncatingRemainder(dividingBy: 1) * 360))
+            }
+        }
+    }
+
+    private func ring(angle: Angle) -> some View {
+        Circle()
+            .trim(from: 0, to: 0.7)
+            .stroke(Theme.accent, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+            .frame(width: size - 2, height: size - 2)
+            .rotationEffect(angle)
+    }
+}
+
+/// Barra de contexto de 2 pt al pie de la fila: ancho proporcional al % y color por nivel.
+private struct ContextBar: View {
+    let gauge: ContextGauge
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.quietFill)
+                Capsule()
+                    .fill(Theme.context(gauge.level))
+                    .frame(width: proxy.size.width * CGFloat(gauge.percent) / 100)
+            }
+        }
+        .frame(height: 2)
+        .accessibilityHidden(true)
+    }
+}
+
+/// *Fijar proyecto* / *Dejar de fijar* y el submenú *Color*, sobre el proyecto de la sesión
+/// seleccionada: en el menú Sesión.
 struct SessionStyleMenu: View {
     let model: AppModel
     let id: UUID

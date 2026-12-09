@@ -127,7 +127,7 @@ struct SidebarView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(items) { session in
-                    draggableRow(sessionRow(session, marker: nil), session: session)
+                    draggableRow(sessionRow(session, marker: nil, showsProject: true), session: session)
                 }
             }
             .padding(.leading, 6)
@@ -170,12 +170,13 @@ struct SidebarView: View {
         }
     }
 
-    private func sessionRow(_ session: SessionModel, marker: InsertionMarker?) -> SessionRow {
+    private func sessionRow(_ session: SessionModel, marker: InsertionMarker?, showsProject: Bool = false) -> SessionRow {
         SessionRow(
             session: session,
             shortcut: model.shortcutNumber(for: session.id),
             isSelected: session.id == model.selectedID,
             isSecondary: session.id == model.secondary?.id,
+            showsProject: showsProject,
             insertion: marker?.anchor == session.id ? marker?.edge : nil,
             isDragged: window.draggingSession == session.id,
             actions: actions
