@@ -13,15 +13,30 @@ struct SidebarView: View {
     /// Fila sobre la que se está arrastrando otra sesión y la línea de inserción que le toca
     /// (`nil` si soltar ahí no movería nada).
     @State private var dropHover: DropHover?
-    /// Tarea que limpia `window.draggingSession` al soltar el botón; se cancela al empezar otro arrastre.
+    /// Proyecto sobre cuya cabecera se está arrastrando otra y el borde de su sección en el que
+    /// va la línea (`nil` si soltar ahí no movería nada).
+    @State private var projectDropHover: ProjectDropHover?
+    /// Tarea que limpia el arrastre en curso (`window.draggingSession`/`draggingProject`) al
+    /// soltar el botón; se cancela al empezar otro arrastre.
     @State private var dragReset: Task<Void, Never>?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private struct DropHover: Equatable {
         let target: UUID
         let marker: InsertionMarker?
     }
 
+    private struct ProjectDropHover: Equatable {
+        let target: String
+        let edge: InsertionMarker.Edge?
+    }
+
+    /// Aire entre proyectos (spec §8).
+    private static let projectSpacing: CGFloat = 10
+
     private var window: WindowState { actions.window }
+
+    private var moveAnimation: Animation? { reduceMotion ? nil : .easeInOut(duration: 0.2) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -36,22 +51,20 @@ struct SidebarView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     let attention = model.attention
+                    let titles = model.rowTitles
                     if !attention.isEmpty {
-                        group(title: "Necesitan tu atención", count: attention.count, titleColor: Theme.attentionTitle,
-                              items: attention.map { ($0, nil) }, reorderable: false)
+                        attentionGroup(attention, titles: titles)
                     }
-                    // Las que esperan dejan su hueco en Fijadas/Sesiones (conservan su número).
-                    let rows = model.sidebarRows
-                    let waiting = Set(attention.map(\.id))
-                    let pinned = blockItems(rows, block: .pinned, waiting: waiting)
-                    if !pinned.isEmpty {
-                        group(title: "Fijadas", count: nil, titleColor: Theme.tertiaryText,
-                              items: pinned, reorderable: true)
-                    }
-                    let others = blockItems(rows, block: .others, waiting: waiting)
-                    if !others.isEmpty {
-                        group(title: "Sesiones", count: nil, titleColor: Theme.tertiaryText,
-                              items: others, reorderable: true)
+                    // Mientras se resuelven las claves de proyecto del arranque no se pintan los
+                    // proyectos: así ninguna sesión cambia de sección ante el usuario (spec §1).
+                    let sections = model.projectKeysPending ? [] : model.projectSections
+                    if !sections.isEmpty {
+                        let waiting = Set(attention.map(\.id))
+                        VStack(alignment: .leading, spacing: Self.projectSpacing) {
+                            ForEach(sections, id: \.key) { section in
+                                projectSection(section, waiting: waiting, titles: titles)
+                            }
+                        }
                     }
                     // Debajo de las sesiones y dentro del mismo scroll: no les quita sitio.
                     ProjectsSection(model: model, actions: actions)
@@ -95,59 +108,116 @@ struct SidebarView: View {
         .help("Ir a sesión ⌘K")
     }
 
-    /// Filas que pinta un bloque (sin ocultas ni en espera), con su sesión.
-    private func blockItems(_ rows: [SidebarRow], block: SidebarBlock, waiting: Set<UUID>) -> [(SessionModel, SidebarRow?)] {
-        SidebarLayout.displayRows(rows, block: block, waiting: waiting).compactMap { row in
-            model.session(row.id).map { ($0, row) }
-        }
-    }
-
-    private func group(title: String, count: Int?, titleColor: Color, items: [(SessionModel, SidebarRow?)],
-                       reorderable: Bool) -> some View {
+    /// "Necesitan tu atención": arriba, con una barra naranja a la izquierda de sus filas
+    /// (spec §6). No se reordena, pero sus filas se pueden llevar a la zona de terminales para
+    /// dividir.
+    private func attentionGroup(_ items: [SessionModel], titles: [UUID: String]) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
-                Text(title)
-                if let count {
-                    Text("\(count)")
-                        .monospacedDigit()
-                        .foregroundStyle(Theme.mutedText)
-                }
+                SidebarGroupLabel(title: "Necesitan tu atención")
+                Text("\(items.count)")
+                    .font(Theme.chrome(11, .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.mutedText)
             }
-            .font(Theme.chrome(11, .semibold))
-            .foregroundStyle(titleColor)
             .padding(.horizontal, 8)
             .padding(.bottom, 4)
-            // Solo el grupo de atención tiene contador: su atajo va en la ayuda.
-            .help(count == nil ? "" : "Ir a la siguiente que espera respuesta ⌘⇧A")
+            .help("Ir a la siguiente que espera respuesta ⌘⇧A")
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
 
-            let dimmed = reorderable ? draggedRows(items) : []
-            let marker = reorderable ? dropHover?.marker : nil
-            ForEach(items, id: \.0.id) { session, layout in
-                let row = SessionRow(
-                    session: session,
-                    layout: layout,
-                    shortcut: model.shortcutNumber(for: session.id),
-                    isSelected: session.id == model.selectedID,
-                    isSecondary: session.id == model.secondary?.id,
-                    insertion: marker?.anchor == session.id ? marker?.edge : nil,
-                    isDragged: dimmed.contains(session.id) || window.draggingSession == session.id,
-                    actions: actions
-                )
-                if reorderable {
-                    reorderableRow(row, session: session)
-                } else {
-                    // "Necesitan tu atención" no se reordena, pero sus filas se pueden llevar
-                    // a la zona de terminales para dividir.
-                    draggableRow(row, session: session)
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(items) { session in
+                    draggableRow(sessionRow(session, titles: titles, marker: nil, showsProject: true), session: session)
                 }
+            }
+            .padding(.leading, 6)
+            .overlay(alignment: .leading) {
+                Capsule()
+                    .fill(Theme.attentionTitle)
+                    .frame(width: 2)
+                    .accessibilityHidden(true)
             }
         }
     }
 
-    /// Arrastrar una fila de Fijadas o Sesiones sobre otra la coloca en su sitio (el modelo decide
-    /// si se mueve el grupo o la hija, y no hace nada entre bloques). Se arrastra un tipo propio
+    /// Un proyecto: su cabecera y, desplegado, sus sesiones salvo las que esperan respuesta
+    /// (se ven arriba y dejan su hueco: conservan su número).
+    private func projectSection(_ section: ProjectSection, waiting: Set<UUID>, titles: [UUID: String]) -> some View {
+        let items = section.collapsed ? [] : section.sessions
+            .filter { !waiting.contains($0) }
+            .compactMap(model.session)
+        let marker = dropHover?.marker
+        let lineEdge = projectDropHover?.target == section.key ? projectDropHover?.edge : nil
+        return VStack(alignment: .leading, spacing: 2) {
+            projectHeader(section)
+            ForEach(items) { session in
+                reorderableRow(sessionRow(session, titles: titles, marker: marker), session: session)
+            }
+        }
+        .opacity(window.draggingProject == section.key ? 0.4 : 1)
+        // La sección con línea va por encima de las vecinas: la línea sobresale hacia el hueco.
+        .zIndex(lineEdge != nil ? 1 : 0)
+        // Arriba de la cabecera si el proyecto sube; debajo de su última fila visible (o de la
+        // cabecera, si está plegado) si baja. Centrada en el hueco entre proyectos.
+        .overlay(alignment: lineEdge == .bottom ? .bottom : .top) {
+            if let lineEdge {
+                let offset = Self.projectSpacing / 2 + InsertionLine.height / 2
+                InsertionLine()
+                    .offset(y: lineEdge == .top ? -offset : offset)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    private func sessionRow(_ session: SessionModel, titles: [UUID: String], marker: InsertionMarker?, showsProject: Bool = false) -> SessionRow {
+        SessionRow(
+            session: session,
+            rowTitle: titles[session.id] ?? session.displayName,
+            shortcut: model.shortcutNumber(for: session.id),
+            isSelected: session.id == model.selectedID,
+            isSecondary: session.id == model.secondary?.id,
+            showsProject: showsProject,
+            insertion: marker?.anchor == session.id ? marker?.edge : nil,
+            isDragged: window.draggingSession == session.id,
+            actions: actions
+        )
+    }
+
+    /// Cabecera que se arrastra sobre otra para reordenar proyectos. El modelo decide si se
+    /// puede (solo dentro del mismo bloque, fijados o resto); `projectMarker` solo se usa para
+    /// saber si hay línea y hacia dónde, porque su ancla puede ser una fila oculta.
+    private func projectHeader(_ section: ProjectSection) -> some View {
+        ProjectHeader(section: section, actions: actions)
+            .draggable(beginProjectDrag(section)) {
+                Text(section.name)
+                    .font(Theme.chrome(12, .semibold))
+                    .foregroundStyle(Theme.text)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Theme.sidebarSelectedRow, in: RoundedRectangle(cornerRadius: 8))
+            }
+            .dropDestination(for: ProjectHeaderDrag.self) { items, _ in
+                projectDropHover = nil
+                window.draggingProject = nil
+                guard let key = items.first?.key, key != section.key else { return false }
+                return withAnimation(moveAnimation) {
+                    model.moveProject(key, onto: section.key)
+                }
+            } isTargeted: { targeted in
+                if targeted {
+                    let edge = window.draggingProject
+                        .flatMap { model.projectMarker(moving: $0, onto: section.key)?.edge }
+                    projectDropHover = ProjectDropHover(target: section.key, edge: edge)
+                } else if projectDropHover?.target == section.key {
+                    projectDropHover = nil
+                }
+            }
+    }
+
+    /// Arrastrar una fila sobre otra de su proyecto la coloca en su sitio (el modelo decide
+    /// si se puede; entre proyectos no hace nada). Se arrastra un tipo propio
     /// de la app (`SessionRowDrag`), no texto: la terminal y otras apps lo ignoran.
     private func reorderableRow(_ row: SessionRow, session: SessionModel) -> some View {
         draggableRow(row, session: session)
@@ -156,7 +226,7 @@ struct SidebarView: View {
                 window.draggingSession = nil
                 // Una que espera respuesta (arrastrada desde "Necesitan tu atención") no se reordena.
                 guard let id = items.first?.id, id != session.id, !isWaiting(id) else { return false }
-                return withAnimation(.easeInOut(duration: 0.2)) {
+                return withAnimation(moveAnimation) {
                     model.move(id, onto: session.id)
                 }
             } isTargeted: { targeted in
@@ -185,29 +255,28 @@ struct SidebarView: View {
                     .foregroundStyle(Theme.text)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
-                    .background(Theme.selectedRow, in: RoundedRectangle(cornerRadius: 8))
+                    .background(Theme.sidebarSelectedRow, in: RoundedRectangle(cornerRadius: 8))
             }
-    }
-
-    /// Filas que se atenúan mientras se arrastra: la arrastrada y, si es una cabeza (real o
-    /// provisional), las hijas que se pintan debajo de ella.
-    private func draggedRows(_ items: [(SessionModel, SidebarRow?)]) -> Set<UUID> {
-        guard let dragging = window.draggingSession,
-              let index = items.firstIndex(where: { $0.0.id == dragging })
-        else { return [] }
-        var result: Set<UUID> = [dragging]
-        guard items[index].1?.isChild == false else { return result }
-        for (session, layout) in items[(index + 1)...] {
-            guard layout?.isChild == true else { break }
-            result.insert(session.id)
-        }
-        return result
     }
 
     /// Se evalúa al empezar el arrastre: anota qué fila se arrastra.
     private func beginDrag(_ session: SessionModel) -> SessionRowDrag {
+        window.draggingProject = nil
         window.draggingSession = session.id
-        // Un arrastre cancelado no avisa: al soltar el botón se limpia, haya drop o no.
+        resetDragOnMouseUp()
+        return SessionRowDrag(id: session.id)
+    }
+
+    /// Se evalúa al empezar el arrastre: anota qué cabecera se arrastra.
+    private func beginProjectDrag(_ section: ProjectSection) -> ProjectHeaderDrag {
+        window.draggingSession = nil
+        window.draggingProject = section.key
+        resetDragOnMouseUp()
+        return ProjectHeaderDrag(key: section.key)
+    }
+
+    /// Un arrastre cancelado no avisa: al soltar el botón se limpia, haya drop o no.
+    private func resetDragOnMouseUp() {
         dragReset?.cancel()
         dragReset = Task { @MainActor in
             while NSEvent.pressedMouseButtons != 0 {
@@ -215,9 +284,10 @@ struct SidebarView: View {
                 if Task.isCancelled { return }
             }
             window.draggingSession = nil
+            window.draggingProject = nil
             dropHover = nil
+            projectDropHover = nil
         }
-        return SessionRowDrag(id: session.id)
     }
 
     /// El canal local de hooks no se pudo abrir (o se cerró): las terminales funcionan, pero
@@ -333,6 +403,49 @@ struct SessionRowDrag: Codable, Transferable {
 
     static var transferRepresentation: some TransferRepresentation {
         CodableRepresentation(contentType: .tallerSessionRow)
+    }
+}
+
+extension UTType {
+    /// Tipo privado de la app para arrastrar cabeceras de proyecto (declarado en Info.plist).
+    static let tallerProjectHeader = UTType(exportedAs: "local.taller.project-header")
+}
+
+/// Contenido de un arrastre de cabecera: solo la clave del proyecto, en un tipo que nadie más
+/// acepta (ni las filas de sesión ni la zona de terminales).
+struct ProjectHeaderDrag: Codable, Transferable {
+    let key: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: .tallerProjectHeader)
+    }
+}
+
+/// Etiqueta de un grupo de la barra lateral ("Necesitan tu atención", "Abrir proyecto"):
+/// 11 pt semibold en mayúsculas con algo de tracking (spec §8).
+struct SidebarGroupLabel: View {
+    let title: String
+    var color: Color = Theme.tertiaryText
+
+    var body: some View {
+        Text(title)
+            .font(Theme.chrome(11, .semibold))
+            .textCase(.uppercase)
+            .tracking(0.6)
+            .foregroundStyle(color)
+    }
+}
+
+/// Línea de inserción al arrastrar, como la de Finder: punto de 6 pt al inicio y línea de 2 pt.
+struct InsertionLine: View {
+    static let height: CGFloat = 6
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Circle().fill(Theme.accent).frame(width: Self.height, height: Self.height)
+            Rectangle().fill(Theme.accent).frame(height: 2)
+        }
+        .frame(height: Self.height)
     }
 }
 

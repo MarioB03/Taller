@@ -16,9 +16,14 @@ final class AppModel {
     /// Motivo técnico cuando `liveStatusAvailable` es `false`.
     private(set) var liveStatusIssue: String?
 
-    /// Sesiones en el orden de la barra (`sidebarRows`, ocultas incluidas). De él salen
-    /// "Necesitan tu atención", ⌘K y el menú de la barra de menús.
-    var orderedSessions: [SessionModel] { SidebarLayout.ordered(sessions, rows: sidebarRows, id: \.id) }
+    /// Sesiones en el orden de la barra (`projectSections`, plegadas incluidas) y, al final, las
+    /// que aún esperan su clave de proyecto. De él salen "Necesitan tu atención", ⌘K y el menú
+    /// de la barra de menús.
+    var orderedSessions: [SessionModel] {
+        let byID = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
+        return ProjectLayout.order(projectSections).compactMap { byID[$0] }
+            + sessions.filter(\.awaitingProjectKey)
+    }
 
     /// Sesiones en "esperando tu respuesta", en el orden de la barra. Una terminal nunca.
     var attention: [SessionModel] { SessionLayout.partition(orderedSessions) { Self.attentionStatus($0) }.attention }
@@ -38,97 +43,136 @@ final class AppModel {
 
     // MARK: Barra lateral
 
-    /// Los plegados de antes ("collapsedSidebarGroups") eran claves de repo: se ignoran.
-    static let collapsedGroupsKey = "collapsedSidebarHeads"
+    static let pinnedProjectsKey = "pinnedProjects"
+    static let collapsedProjectsKey = "collapsedProjects"
+    static let projectColorsKey = "projectColors"
+    /// Ya se pasaron los fijados y colores de sesión (registro) a proyecto (`UserDefaults`).
+    static let projectsMigratedKey = "projectsMigrated"
+    /// Lo que se espera a git para saber el proyecto de una sesión antes de colocarla por ruta.
+    static let projectKeyLimit: Duration = .milliseconds(500)
 
-    /// Grupos plegados en la barra, por el id de su cabeza (`SidebarRow.groupKey`). Se guarda en
-    /// `UserDefaults`.
-    var collapsedGroups: Set<String> =
-        Set(UserDefaults.standard.stringArray(forKey: AppModel.collapsedGroupsKey) ?? []) {
+    /// Proyectos fijados (claves). Van primero en la barra. Se guarda en `UserDefaults`.
+    private(set) var pinnedProjects: Set<String> =
+        Set(UserDefaults.standard.stringArray(forKey: AppModel.pinnedProjectsKey) ?? []) {
         didSet {
-            guard collapsedGroups != oldValue else { return }
-            UserDefaults.standard.set(Array(collapsedGroups).sorted(), forKey: AppModel.collapsedGroupsKey)
+            guard pinnedProjects != oldValue else { return }
+            UserDefaults.standard.set(Array(pinnedProjects).sorted(), forKey: AppModel.pinnedProjectsKey)
         }
     }
 
-    /// Sube al cambiar `pinned` o `colorIndex` en el registro (que no se observa), para que la
-    /// interfaz que los lee se vuelva a pintar.
+    /// Proyectos plegados (claves). Se guarda en `UserDefaults`.
+    private(set) var collapsedProjects: Set<String> =
+        Set(UserDefaults.standard.stringArray(forKey: AppModel.collapsedProjectsKey) ?? []) {
+        didSet {
+            guard collapsedProjects != oldValue else { return }
+            UserDefaults.standard.set(Array(collapsedProjects).sorted(), forKey: AppModel.collapsedProjectsKey)
+        }
+    }
+
+    /// Color elegido del avatar de cada proyecto (clave → índice de la paleta). Sin entrada, el
+    /// automático. Se guarda en `UserDefaults`.
+    private(set) var projectColors: [String: Int] =
+        UserDefaults.standard.dictionary(forKey: AppModel.projectColorsKey) as? [String: Int] ?? [:] {
+        didSet {
+            guard projectColors != oldValue else { return }
+            UserDefaults.standard.set(projectColors, forKey: AppModel.projectColorsKey)
+        }
+    }
+
+    /// `true` mientras se resuelven las claves de proyecto de los registros que no la tenían al
+    /// arrancar (como mucho `projectKeyLimit`). La barra espera a ella para no recolocar nada.
+    private(set) var projectKeysPending = false
+
+    /// Sube al cambiar `projectKey` en el registro (que no se observa), para que la interfaz que
+    /// lo lee se vuelva a pintar.
     private var registryRevision = 0
 
-    /// Orden de la barra (spec, "Orden visible"): fijadas y luego el resto; las creadas desde otra
-    /// sesión, bajo su padre, y los worktrees sin padre, bajo la carpeta principal de su repo.
-    /// Incluye ocultas y en espera, en su sitio.
-    var sidebarRows: [SidebarRow] {
+    /// Proyectos de la barra (spec §2): fijados primero y luego el resto, cada uno con todas sus
+    /// sesiones (plegadas y en espera incluidas). Sin las que aún esperan su clave.
+    var projectSections: [ProjectSection] {
         _ = registryRevision
         let byID = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
-        let entries = registry.records.map {
-            SidebarEntry(id: $0.id, pinned: $0.pinned, repoKey: byID[$0.id]?.repoKey,
-                         parentID: $0.parentID, isLinkedWorktree: byID[$0.id]?.isLinkedWorktree ?? false)
+        let entries = registry.records.compactMap { record -> ProjectEntry? in
+            guard let s = byID[record.id], !s.awaitingProjectKey else { return nil }
+            return ProjectEntry(id: record.id, projectKey: Self.projectKey(of: record),
+                                rank: ProjectLayout.rank(s.status, kind: s.kind))
         }
-        return SidebarLayout.rows(entries, collapsed: collapsedGroups)
+        return ProjectLayout.sections(entries, pinned: pinnedProjects, collapsed: collapsedProjects)
     }
 
-    /// Pliega o despliega el grupo de la cabeza `key` (su uuidString). Al plegar, si la seleccionada queda oculta pasa a la
-    /// cabeza del grupo, y si la secundaria queda oculta se recalcula.
-    func toggleGroup(_ key: String) {
-        if collapsedGroups.contains(key) {
-            collapsedGroups.remove(key)
-            return
-        }
-        collapsedGroups.insert(key)
-        let rows = sidebarRows
-        if let selectedID, let head = Self.hiddenHead(of: selectedID, in: rows) {
-            select(head)
-        }
-        keepSecondaryVisible()
+    /// Clave guardada del registro o, sin ella, la de su carpeta.
+    private static func projectKey(of record: SessionRecord) -> String {
+        record.projectKey ?? ProjectIdentity.key(path: record.path, commonDir: nil)
     }
 
-    func isPinned(_ id: UUID) -> Bool {
+    /// Clave del proyecto de la sesión (la de su carpeta si no se conoce otra).
+    func projectKey(for id: UUID) -> String {
         _ = registryRevision
-        return registry.records.first { $0.id == id }?.pinned ?? false
+        guard let record = registry.records.first(where: { $0.id == id }) else { return "" }
+        return Self.projectKey(of: record)
     }
 
-    /// Fija la sesión arriba (bloque Fijadas) o la devuelve a Sesiones.
-    func setPinned(_ pinned: Bool, for id: UUID) {
-        guard let record = registry.records.first(where: { $0.id == id }), record.pinned != pinned else { return }
-        registry.update(id: id) { $0.pinned = pinned }
-        registryRevision &+= 1
-        save()
+    /// Nombre legible del proyecto de la sesión.
+    func projectName(for id: UUID) -> String {
+        ProjectIdentity.name(key: projectKey(for: id))
+    }
+
+    func isProjectPinned(_ key: String) -> Bool { pinnedProjects.contains(key) }
+
+    /// Fija el proyecto (va primero en la barra) o lo devuelve al resto.
+    func setProjectPinned(_ pinned: Bool, key: String) {
+        if pinned { pinnedProjects.insert(key) } else { pinnedProjects.remove(key) }
         sidebarOrderChanged()
     }
 
-    /// Color elegido para el avatar de la sesión; `nil` es el automático.
-    func colorIndex(for id: UUID) -> Int? {
+    func isProjectCollapsed(_ key: String) -> Bool { collapsedProjects.contains(key) }
+
+    /// Pliega o despliega el proyecto. No mueve la selección ni la secundaria (spec, "Plegar con
+    /// la seleccionada dentro"): siguen a la vista y la cabecera lo indica.
+    func toggleProject(_ key: String) {
+        if collapsedProjects.contains(key) { collapsedProjects.remove(key) } else { collapsedProjects.insert(key) }
+    }
+
+    /// Color elegido para el avatar del proyecto; `nil` es el automático.
+    func projectColor(_ key: String) -> Int? { projectColors[key] }
+
+    /// Elige el color del avatar del proyecto; `nil` (o fuera de rango) vuelve al automático.
+    func setProjectColor(_ index: Int?, key: String) {
+        projectColors[key] = SessionRecord.cleanColor(index)
+    }
+
+    /// Color del avatar de la sesión: el de su proyecto.
+    func colorIndex(for id: UUID) -> Int? { projectColor(projectKey(for: id)) }
+
+    /// Títulos de fila de todas las sesiones (spec §5): nombre propio, rama o carpeta, con " · 2"
+    /// si se repite dentro del proyecto. La barra lo calcula una vez por pintado y se lo pasa a
+    /// las filas, en vez de recorrer el registro en cada una.
+    var rowTitles: [UUID: String] {
         _ = registryRevision
-        return registry.records.first { $0.id == id }?.colorIndex
-    }
-
-    /// Elige el color del avatar; `nil` (o fuera de rango) vuelve al automático.
-    func setColor(_ index: Int?, for id: UUID) {
-        let clean = SessionRecord.cleanColor(index)
-        guard let record = registry.records.first(where: { $0.id == id }), record.colorIndex != clean else { return }
-        registry.update(id: id) { $0.colorIndex = clean }
-        registryRevision &+= 1
-        save()
-    }
-
-    /// Tras cambiar el orden de la barra sin que el usuario elija nada (llega la clave de un repo,
-    /// se fija una sesión): la seleccionada nunca queda oculta (se despliega su grupo) y la
-    /// secundaria tampoco (se recalcula).
-    func sidebarOrderChanged() {
-        if let selectedID, let row = sidebarRows.first(where: { $0.id == selectedID }),
-           row.isHidden, let key = row.groupKey {
-            collapsedGroups.remove(key)
+        let byID = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
+        let items = registry.records.map { record in
+            (id: record.id, projectKey: Self.projectKey(of: record), customName: record.customName,
+             branch: byID[record.id]?.git?.branch, folder: (record.path as NSString).lastPathComponent)
         }
+        return ProjectLayout.rowTitles(items)
+    }
+
+    /// Título de la fila de una sesión. Para una sola; para pintar varias, `rowTitles`.
+    func rowTitle(for id: UUID) -> String {
+        rowTitles[id] ?? session(id)?.displayName ?? ""
+    }
+
+    /// Tras cambiar el orden de la barra sin que el usuario elija nada (llega la clave de un
+    /// proyecto, se fija uno): la secundaria sigue siendo válida (si no, se recalcula).
+    func sidebarOrderChanged() {
         keepSecondaryVisible()
     }
 
-    /// Si la secundaria está oculta en un grupo plegado, elige otra como al abrir la división.
+    /// Si la secundaria ya no existe o coincide con la seleccionada, elige otra como al abrir la
+    /// división. Que su proyecto esté plegado no la saca del panel (spec §3).
     private func keepSecondaryVisible() {
-        guard isSplit, let secondaryID else { return }
-        let numbered = numberedOrder
-        guard !numbered.contains(secondaryID) else { return }
-        self.secondaryID = SessionLayout.secondary(order: numbered, selected: selectedID, waiting: waitingIDs)
+        guard isSplit, let secondaryID, session(secondaryID) == nil || secondaryID == selectedID else { return }
+        self.secondaryID = SessionLayout.secondary(order: numberedOrder, selected: selectedID, waiting: waitingIDs)
         if let candidate = self.secondaryID {
             launchVisible()
             refreshGit(candidate)
@@ -137,22 +181,74 @@ final class AppModel {
         }
     }
 
-    /// Cabeza del grupo de `id` si `id` está oculta en `rows`; `nil` si se ve.
-    private static func hiddenHead(of id: UUID, in rows: [SidebarRow]) -> UUID? {
-        guard let i = rows.firstIndex(where: { $0.id == id }), rows[i].isHidden else { return nil }
-        return rows[..<i].last { !$0.isChild }?.id
+    /// Ir a una sesión de un proyecto plegado lo despliega, salvo que espere respuesta (ya se ve
+    /// arriba, en "Necesitan tu atención").
+    private func revealProject(of id: UUID) {
+        guard !waitingIDs.contains(id), session(id)?.awaitingProjectKey == false else { return }
+        let key = projectKey(for: id)
+        if collapsedProjects.contains(key) { collapsedProjects.remove(key) }
     }
 
-    /// Cabeza provisional (spec, "Madre en espera"): si la cabeza real del grupo de `id` espera y
-    /// `id` es la primera hija que no espera, la barra la pinta como cabeza; arrastrarla mueve el
-    /// grupo como si fuera la madre. Devuelve la cabeza real en ese caso; si no, `id`.
-    private func realHead(forDisplayed id: UUID, rows: [SidebarRow], waiting: Set<UUID>) -> UUID {
-        guard let i = rows.firstIndex(where: { $0.id == id }), rows[i].isChild,
-              let headIndex = rows[..<i].lastIndex(where: { !$0.isChild }),
-              waiting.contains(rows[headIndex].id),
-              rows[headIndex..<i].allSatisfy({ waiting.contains($0.id) })
-        else { return id }
-        return rows[headIndex].id
+    /// Guarda la clave de proyecto de la sesión y la saca de la espera. Si cambia, la barra se
+    /// recoloca; si la sesión está a la vista y su nuevo proyecto está plegado, se despliega.
+    func setProjectKey(_ key: String, for id: UUID) {
+        guard let s = session(id), let record = registry.records.first(where: { $0.id == id }) else { return }
+        let wasAwaiting = s.awaitingProjectKey
+        guard wasAwaiting || record.projectKey != key else { return }
+        if wasAwaiting { s.awaitingProjectKey = false }
+        if record.projectKey != key {
+            registry.update(id: id) { $0.projectKey = key }
+            save()
+        }
+        registryRevision &+= 1
+        if visibleIDs.contains(id) { revealProject(of: id) }
+        sidebarOrderChanged()
+    }
+
+    /// Una sola vez, pasa a proyecto los fijados y colores que antes eran de sesión (spec §3–§4).
+    /// Se llama cuando git ha contestado por todas las sesiones del arranque (clave de repo, o de
+    /// ruta si no es repo o falla), no al vencer el límite: con una clave de ruta provisional el
+    /// fijado o el color quedarían en una clave huérfana al llegar la de repo.
+    private func migrateProjectsIfNeeded() {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: Self.projectsMigratedKey) else { return }
+        let records = registry.records
+        pinnedProjects.formUnion(ProjectLayout.migratedPins(records, key: Self.projectKey(of:)))
+        projectColors.merge(ProjectLayout.migratedColors(records, key: Self.projectKey(of:))) { current, _ in current }
+        defaults.set(true, forKey: Self.projectsMigratedKey)
+    }
+
+    /// Sesiones del proyecto, en orden de registro (también las que esperan respuesta).
+    private func sessionIDs(inProject key: String) -> [UUID] {
+        projectSections.first { $0.key == key }?.sessions ?? []
+    }
+
+    /// Carpeta principal del proyecto: la primera sesión que no es un worktree enlazado o, si
+    /// todas lo son, la primera. Desde ella se abren sesiones y worktrees nuevos del proyecto.
+    func mainSession(inProject key: String) -> UUID? {
+        let ids = sessionIDs(inProject: key)
+        let linked: (UUID) -> Bool = { id in
+            guard let s = self.session(id) else { return false }
+            return s.isLinkedWorktree || s.git?.isLinkedWorktree == true
+        }
+        return ids.first { !linked($0) } ?? ids.first
+    }
+
+    /// Abre una sesión nueva de `kind` en la carpeta principal del proyecto.
+    func newSession(inProject key: String, kind: SessionKind) {
+        guard let id = mainSession(inProject: key), let s = session(id) else { return }
+        openFolder(URL(fileURLWithPath: s.record.path, isDirectory: true), kind: kind, remember: false)
+    }
+
+    /// `true` si cerrar el proyecto requiere confirmación (alguna de sus sesiones trabaja).
+    func closeProjectNeedsConfirmation(_ key: String) -> Bool {
+        sessionIDs(inProject: key).contains { requestClose($0) }
+    }
+
+    /// Cierra todas las sesiones del proyecto. No pide confirmación: ver
+    /// `closeProjectNeedsConfirmation(_:)`.
+    func closeProject(_ key: String) {
+        sessionIDs(inProject: key).forEach(close)
     }
 
     // MARK: Configuración
@@ -207,7 +303,19 @@ final class AppModel {
         // Una terminal en la misma carpeta no tiene conversación: no cuenta como compartida.
         sharedAtLoad = ProjectFolders.sharedFolderIDs(registry.records.filter { $0.kind == .claude })
         refreshNames()
-        sessions.forEach { refreshRepoKey($0.id) }
+        // Las que traen clave se pintan ya en su proyecto y se comprueban con git; las que no, se
+        // resuelven todas a la vez antes de pintar la barra (spec §1).
+        let unkeyed = sessions.filter { $0.record.projectKey == nil }
+        unkeyed.forEach { $0.awaitingProjectKey = true }
+        sessions.filter { $0.record.projectKey != nil }.forEach { refreshRepoKey($0.id) }
+        if unkeyed.isEmpty {
+            migrateProjectsIfNeeded()
+        } else {
+            projectKeysPending = true
+            resolveProjectKeys(unkeyed.map(\.id),
+                               settled: { [weak self] in self?.projectKeysPending = false },
+                               resolved: { [weak self] in self?.migrateProjectsIfNeeded() })
+        }
         notifier.onOpenSession = { [weak self] id in
             AppDelegate.showMainWindow()
             self?.select(id)
@@ -244,9 +352,7 @@ final class AppModel {
     @discardableResult
     func openFolder(_ url: URL, kind: SessionKind = .claude, remember: Bool = true, parent: UUID? = nil) -> UUID {
         let record = addRecord(path: url.path, kind: kind, parent: parent)
-        sessions.append(SessionModel(record: record, launchMode: .fresh))
-        refreshNames()
-        refreshRepoKey(record.id)
+        appendSession(SessionModel(record: record, launchMode: .fresh))
         if remember {
             // Sin duplicar la misma carpeta escrita de otra forma (symlinks, barra final).
             let target = ProjectFolders.folderKey(record.path)
@@ -283,9 +389,7 @@ final class AppModel {
         record.claudeArguments = arguments
         let model = SessionModel(record: record, launchMode: .restore)
         model.requestedConversationID = conversationID
-        sessions.append(model)
-        refreshNames()
-        refreshRepoKey(record.id)
+        appendSession(model)
         save()
         select(record.id)
         return record.id
@@ -301,7 +405,8 @@ final class AppModel {
                           kind: .terminal, remember: false, parent: id)
     }
 
-    /// Añade al registro una sesión nueva en `path` con su padre, si lo tiene y sigue abierto.
+    /// Añade al registro una sesión nueva en `path` con su padre, si lo tiene y sigue abierto. El
+    /// padre se guarda, pero la barra ya no lo usa (agrupa por proyecto).
     private func addRecord(path: String, kind: SessionKind = .claude, parent: UUID?) -> SessionRecord {
         var record = registry.addNew(path: path, kind: kind)
         if let parent, session(parent) != nil {
@@ -309,6 +414,15 @@ final class AppModel {
             record.parentID = parent
         }
         return record
+    }
+
+    /// Pone a la vista la sesión recién creada: en espera de su clave de proyecto, que se pide a
+    /// git con el mismo límite que al arrancar (así un worktree nuevo sale ya bajo su repo).
+    private func appendSession(_ model: SessionModel) {
+        model.awaitingProjectKey = true
+        sessions.append(model)
+        refreshNames()
+        resolveProjectKeys([model.id])
     }
 
     /// Últimas carpetas abiertas (más reciente primero), aunque se cerrara su sesión.
@@ -350,10 +464,8 @@ final class AppModel {
 
     func select(_ id: UUID) {
         guard session(id) != nil else { return }
-        // Ir a una hija oculta (⌘K, aviso, ⌘⇧A…) despliega su grupo.
-        if let row = sidebarRows.first(where: { $0.id == id }), row.isHidden, let key = row.groupKey {
-            collapsedGroups.remove(key)
-        }
+        // Ir a una sesión de un proyecto plegado (⌘K, aviso, ⌘⇧A…) lo despliega.
+        revealProject(of: id)
         let previous = selectedID
         selectedID = id
         if isSplit {
@@ -402,12 +514,8 @@ final class AppModel {
     @discardableResult
     func applySplit(primary: UUID, secondary: UUID) -> Bool {
         guard primary != secondary, session(primary) != nil, session(secondary) != nil else { return false }
-        // Ir a una hija oculta despliega su grupo, como `select(_:)`.
-        for id in [primary, secondary] {
-            if let row = sidebarRows.first(where: { $0.id == id }), row.isHidden, let key = row.groupKey {
-                collapsedGroups.remove(key)
-            }
-        }
+        // Ir a una sesión de un proyecto plegado lo despliega, como `select(_:)`.
+        [primary, secondary].forEach(revealProject)
         selectedID = primary
         secondaryID = secondary
         isSplit = true
@@ -429,8 +537,10 @@ final class AppModel {
     /// Termina la terminal, quita la sesión y persiste. No pide confirmación: ver `requestClose(_:)`.
     func close(_ id: UUID) {
         guard let s = session(id) else { return }
-        // Si la que se cierra está a la vista, el orden sin ocultas (la nueva seleccionada se verá);
-        // si es una hija oculta, el orden completo, que sí la contiene.
+        // El orden en el que se busca la vecina que pasa a seleccionada: el numerado (sin las
+        // ocultas por el plegado) si la cerrada está a la vista; si no, el completo, que la contiene.
+        // La nueva selección puede ser una sesión oculta de un proyecto plegado (spec §3): se
+        // permite y la cabecera del proyecto la marca como seleccionada.
         let previousOrder = numberedOrder.contains(id) ? numberedOrder : order
         s.terminal?.onProcessExit = nil
         s.terminal?.onKeypress = nil
@@ -439,8 +549,6 @@ final class AppModel {
         s.auxTerminal?.terminate()
         sessions.removeAll { $0.id == id }
         registry.remove(id: id)
-        // Sus hijas se quedan sueltas: el plegado que llevaba su id ya no sirve.
-        collapsedGroups.remove(id.uuidString)
         refreshNames()
 
         selectedID = SessionLayout.selectionAfterRemoving(id, from: previousOrder, selected: selectedID)
@@ -450,7 +558,6 @@ final class AppModel {
             }
             if secondaryID == nil { isSplit = false; registry.isSplit = false }
         }
-        // Al quitar la cabeza de un grupo plegado, la nueva puede dejar a otra a la vista u oculta.
         sidebarOrderChanged()
         save()
         launchVisible()
@@ -458,62 +565,54 @@ final class AppModel {
         updateDockBadge()
     }
 
-    /// Arrastrar en la barra lateral (spec, "Arrastrar"): una cabeza o una suelta mueve su grupo
-    /// entero dentro del bloque; una hija se reordena dentro de su grupo. Cambia el registro (y
-    /// con él el orden de la barra y los atajos ⌘1…⌘9). Devuelve `true` si ha movido algo.
+    /// Arrastrar una sesión en la barra lateral (spec §5): solo se reordena dentro de su proyecto.
+    /// Cambia el registro (y con él el orden de la barra y los atajos ⌘1…⌘9). Devuelve `true` si
+    /// ha movido algo.
     @discardableResult
     func move(_ moving: UUID, onto target: UUID) -> Bool {
-        let rows = sidebarRows
-        let (movingID, targetID) = dropIDs(moving: moving, onto: target, rows: rows, waiting: waitingIDs)
-        guard let ids = SidebarLayout.reorder(moving: movingID, onto: targetID, rows: rows),
-              ids != registry.records.map(\.id) else { return false }
-        registry.reorder(to: ids)
+        guard let ids = ProjectLayout.moveSession(moving, onto: target, sections: projectSections) else { return false }
+        return reorderRegistry(sectionOrder: ids)
+    }
+
+    /// Línea de inserción que se ve al pasar `moving` sobre `target` en la barra: hay línea
+    /// exactamente cuando soltar movería algo.
+    func insertionMarker(moving: UUID, onto target: UUID) -> InsertionMarker? {
+        ProjectLayout.sessionMarker(moving: moving, onto: target, sections: projectSections)
+    }
+
+    /// Arrastrar la cabecera de un proyecto sobre otra del mismo bloque (fijados / resto) mueve
+    /// todas sus sesiones detrás o delante de las del otro (spec §4). Devuelve `true` si ha
+    /// movido algo.
+    @discardableResult
+    func moveProject(_ moving: String, onto target: String) -> Bool {
+        guard let ids = ProjectLayout.moveProject(moving, onto: target, sections: projectSections) else { return false }
+        return reorderRegistry(sectionOrder: ids)
+    }
+
+    /// Línea al pasar un proyecto sobre otro: anclada en la primera sesión del destino, arriba
+    /// si sube y abajo si baja. `nil` exactamente cuando `moveProject` no movería nada.
+    func projectMarker(moving: String, onto target: String) -> InsertionMarker? {
+        let sections = projectSections
+        guard ProjectLayout.moveProject(moving, onto: target, sections: sections) != nil,
+              let from = sections.firstIndex(where: { $0.key == moving }),
+              let to = sections.firstIndex(where: { $0.key == target }),
+              let anchor = sections[to].sessions.first
+        else { return nil }
+        return InsertionMarker(anchor: anchor, edge: from > to ? .top : .bottom)
+    }
+
+    /// Aplica al registro el orden de las sesiones de la barra; las que esperan su clave van al
+    /// final, como en `orderedSessions`.
+    private func reorderRegistry(sectionOrder ids: [UUID]) -> Bool {
+        let full = ids + sessions.filter(\.awaitingProjectKey).map(\.id)
+        guard full != registry.records.map(\.id) else { return false }
+        registry.reorder(to: full)
+        guard registry.records.map(\.id) == full else { return false }
         let byID = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
         sessions = registry.records.compactMap { byID[$0.id] }
         refreshNames()
         save()
         return true
-    }
-
-    /// Línea de inserción que se ve al pasar `moving` sobre `target` en la barra: la misma
-    /// resolución de ids que `move`, así que hay línea exactamente cuando soltar movería algo.
-    /// Si la fila junto a la que iría no se pinta (espera arriba), la línea pasa a la fila pintada
-    /// más cercana de su grupo: la primera desde ella hacia abajo si es el borde superior, la
-    /// última del grupo si es el inferior. `nil` si no queda ninguna.
-    func insertionMarker(moving: UUID, onto target: UUID) -> InsertionMarker? {
-        let rows = sidebarRows
-        let waiting = waitingIDs
-        let (movingID, targetID) = dropIDs(moving: moving, onto: target, rows: rows, waiting: waiting)
-        guard let marker = SidebarLayout.insertionMarker(moving: movingID, onto: targetID, rows: rows),
-              let index = rows.firstIndex(where: { $0.id == marker.anchor })
-        else { return nil }
-        let painted = Set(SidebarLayout.displayRows(rows, block: rows[index].block, waiting: waiting).map(\.id))
-        if painted.contains(marker.anchor) { return marker }
-        // Grupo de la fila: desde su cabeza hasta la última hija contigua.
-        let head = rows[...index].lastIndex { !$0.isChild } ?? index
-        var end = head
-        while end + 1 < rows.count, rows[end + 1].isChild, rows[end + 1].block == rows[head].block,
-              rows[end + 1].groupKey == rows[head].groupKey {
-            end += 1
-        }
-        let group = rows[head...end]
-        let anchor: SidebarRow? = switch marker.edge {
-        case .top: group[index...].first { painted.contains($0.id) }
-        case .bottom: group.last { painted.contains($0.id) }
-        }
-        return anchor.map { InsertionMarker(anchor: $0.id, edge: marker.edge) }
-    }
-
-    /// Ids que usa el modelo al soltar `moving` (fila pintada) sobre `target`.
-    private func dropIDs(moving: UUID, onto target: UUID, rows: [SidebarRow],
-                         waiting: Set<UUID>) -> (moving: UUID, target: UUID) {
-        // La cabeza provisional de un grupo con la madre en espera arrastra como la madre.
-        let movingID = realHead(forDisplayed: moving, rows: rows, waiting: waiting)
-        let movesGroup = rows.first { $0.id == movingID }.map { !$0.isChild } ?? false
-        // Al mover un grupo da igual qué fila del destino; una hija, en cambio, se suelta sobre
-        // la fila concreta que se ve (también si es la cabeza provisional de su propio grupo).
-        let targetID = movesGroup ? realHead(forDisplayed: target, rows: rows, waiting: waiting) : target
-        return (movingID, targetID)
     }
 
     /// Argumentos extra de `claude` para el repo de la sesión.
@@ -558,7 +657,7 @@ final class AppModel {
         SessionText.splitActionTitle(isSplit: isSplit, sessionCount: sessions.count)
     }
 
-    /// Número ⌘1…⌘9 en el orden de la barra; las hijas de grupos plegados no llevan.
+    /// Número ⌘1…⌘9 en el orden de la barra; las de proyectos plegados que no esperan no llevan.
     func shortcutNumber(for id: UUID) -> Int? {
         guard let i = numberedOrder.firstIndex(of: id), i < 9 else { return nil }
         return i + 1
@@ -672,12 +771,12 @@ final class AppModel {
 
     // MARK: Utilidades
 
-    /// Orden de la barra completo, ocultas incluidas: para ⌘⇧A (que despliega al llegar).
-    private var order: [UUID] { sidebarRows.map(\.id) }
+    /// Orden de la barra completo, plegadas incluidas: para ⌘⇧A (que despliega al llegar).
+    private var order: [UUID] { orderedSessions.map(\.id) }
 
-    /// Orden de la barra sin las hijas de grupos plegados: el de ⌘1…⌘9 y el del panel
-    /// secundario (una hija oculta nunca va a la derecha).
-    private var numberedOrder: [UUID] { SidebarLayout.numbered(sidebarRows) }
+    /// Orden de la barra con número ⌘1…⌘9: sin las de proyectos plegados que no esperan. Es
+    /// también el del que se elige la secundaria.
+    private var numberedOrder: [UUID] { ProjectLayout.numbered(projectSections, waiting: waitingIDs) }
 
     private var waitingIDs: Set<UUID> { Set(attention.map(\.id)) }
 

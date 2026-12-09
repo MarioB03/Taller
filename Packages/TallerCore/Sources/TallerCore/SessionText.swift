@@ -29,6 +29,18 @@ public enum SessionText {
         }
     }
 
+    /// Segunda línea de cada fila de la barra por proyectos: la terminal dice su carpeta; Claude
+    /// Code, lo que hace (trabajando), lo que pide (esperando) o el tema y cuánto hace que
+    /// terminó (listo); el resto, lo mismo que `activity`.
+    public static func rowDetail(_ status: SessionStatus, kind: SessionKind, topic: String?, folder: String,
+                                 waitingSince: Date?, now: Date) -> String {
+        if kind == .terminal { return "Terminal · \(folder)" }
+        let activity = activity(status, now: now, waitingSince: waitingSince, kind: kind)
+        guard case .idle(let since) = status, let topic, !topic.isEmpty else { return activity }
+        let minutes = Int(max(0, now.timeIntervalSince(since)) / 60)
+        return minutes < 1 ? topic : "\(topic) · hace \(minutes) min"
+    }
+
     /// Texto de la píldora de estado (barra superior, cabeceras de panel y ⌘K).
     public static func stateLabel(_ status: SessionStatus, kind: SessionKind = .claude) -> String {
         if let label = terminalLabel(status, kind: kind) { return label }

@@ -183,8 +183,12 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 - [ ] Ajustes › Música: «Ninguno» quita la tarjeta al momento; cada servicio muestra su estado y permite conectar.
 - [ ] Apple Music: canción, portada (si la pista la tiene), progreso y botones funcionan.
 - [ ] Con los dos conectados, la tarjeta muestra el que suena; si suenan ambos, el último que empezó.
-- [ ] La tarjeta muestra la canción y la portada; los botones reproducen, pausan y cambian de canción.
-- [ ] Un clic en la tarjeta no quita el foco a la terminal.
+- [ ] Por defecto el reproductor es una fila de ~32 pt, sin borde y con el fondo del disco más tenue: icono de barras (sonando) o pausa, "título — artista" en una línea con corte, ⏯ y ⏭.
+- [ ] Clic en la fila (fuera de los botones) la despliega a la tarjeta con portada y barra de progreso; el chevron de arriba a la derecha la pliega. Se conserva al reabrir Taller (por defecto, plegada).
+- [ ] En la tarjeta desplegada los botones reproducen, pausan y cambian de canción; ⏯ y ⏭ de la fila plegada hacen lo mismo.
+- [ ] La invitación a conectar y "Nada sonando" salen en la tarjeta de siempre, sin plegar.
+- [ ] Un clic en la fila plegada, en la tarjeta o en ⏯ y ⏭ no quita el foco a la terminal: se sigue escribiendo en ella sin volver a hacer clic.
+- [ ] Con *Reducir movimiento* el plegado y el desplegado no se animan; si no, duran 0,2 s.
 - [ ] Cerrar Spotify o Música no los vuelve a abrir.
 
 ## Ajustes y apariencia
@@ -204,47 +208,45 @@ Plegado y ancho
 - [ ] El ancho elegido y el estado plegado se conservan al cerrar y volver a abrir Taller.
 - [ ] Con la barra plegada y sin ninguna sesión abierta, el botón de la barra lateral (`sidebar.left`) sigue en la barra superior y la despliega.
 
-Anidado, fijadas y números
+Proyectos en la barra
 
-- [ ] Abrir la misma carpeta dos veces desde la paleta (⌘N) da dos sesiones sueltas, sin sangría ni triángulo.
-- [ ] Un worktree creado desde una sesión aparece anidado bajo esa sesión (sangría y triángulo).
-- [ ] Una conversación retomada desde una sesión aparece anidada bajo esa sesión.
-- [ ] Un worktree abierto desde la paleta se anida bajo la sesión de la carpeta principal de su repo si hay una abierta; si no, va suelto, y se anida en cuanto se abre la carpeta principal.
-- [ ] La opción worktree de la paleta toma como padre la primera sesión de esa carpeta.
-- [ ] Un repo sin git o cuyo `rev-parse` falla va suelto, nunca anidado con otro.
-- [ ] Cerrar la madre de un grupo deja a sus hijas sueltas, en el mismo sitio de la barra; si una hija es un worktree, vuelve a anidarse bajo la sesión de la carpeta principal si hay una abierta.
-- [ ] Los grupos que estaban plegados antes de esta versión aparecen desplegados una vez; plegarlos de nuevo se recuerda.
-- [ ] Fijar una sesión (clic derecho o menú *Sesión*) la sube a *Fijadas*; ⌘1…⌘9 siguen el orden visible: fijadas primero, luego el resto en el orden de la barra.
+- [ ] Las sesiones salen agrupadas bajo la cabecera de su proyecto (nombre de la carpeta principal del repo); dos worktrees del mismo repo y la misma carpeta abierta dos veces caen en el mismo proyecto. Sin git, el proyecto es la carpeta.
+- [ ] Un worktree nuevo (desde la cabecera, la paleta o una sesión) sale directamente bajo su repo, sin saltar de sitio después.
+- [ ] Tras actualizar desde una versión anterior, la barra se pinta ya agrupada y los proyectos que tenían una sesión fijada quedan fijados; el color elegido en una sesión pasa a su proyecto.
+- [ ] Cabecera: triángulo, avatar con el color del proyecto, nombre, nº de sesiones y `+` al pasar el ratón; el `+` ofrece *Nueva sesión de Claude Code*, *Nueva terminal* y *Nuevo worktree…* (solo en repos), en la carpeta principal.
+- [ ] Clic derecho en la cabecera: *Fijar proyecto* / *Dejar de fijar*, *Color*, *Plegar* / *Desplegar*, *Abrir en Finder* y *Cerrar todas las sesiones…* (con confirmación si alguna trabaja).
+- [ ] Fijar un proyecto lo sube al principio y pone un `pin.fill` gris en su cabecera; no hay sección *Fijadas*. El menú *Sesión* ofrece *Fijar proyecto* sobre el proyecto de la sesión seleccionada.
+- [ ] Color de proyecto: se ve en el avatar de la cabecera, la barra de herramientas de la sesión y la cabecera del panel secundario; quitarlo vuelve al color por nombre; se conserva al reabrir.
+- [ ] Plegar (triángulo o clic en la cabecera): el proyecto enseña su nº de sesiones y un punto con el color del peor estado (espera > trabajando > terminado > sin arrancar); lo plegado se conserva al reabrir.
+- [ ] Plegar un proyecto con la sesión seleccionada dentro: la terminal sigue igual y la cabecera se pinta como seleccionada; en el panel derecho de la pantalla dividida, con el fondo más tenue.
+- [ ] Ir a una sesión oculta (⌘K, aviso, menú de la barra de menús o ⌘⇧A) despliega su proyecto y la deja seleccionada a la vista.
+- [ ] ⌘1…⌘9 siguen el orden visible: proyectos fijados primero y luego el resto, y las sesiones de cada uno en orden. Las sesiones de un proyecto plegado que no esperan no llevan número.
 - [ ] Una sesión que entra en *Necesitan tu atención* y vuelve a salir no cambia en ningún momento los números ⌘1…⌘9 de las demás.
-- [ ] Madre de un grupo en espera: en *Sesiones* la primera hija hace de cabeza (con la cápsula "N más" si el grupo está plegado) y ninguna hija queda sangrada bajo una madre ausente.
-- [ ] Plegar un grupo con una hija seleccionada: la selección pasa a la madre y la terminal con foco no queda oculta.
-- [ ] El triángulo de plegar se ve en la cabeza de cada grupo sin pasar el ratón, en su propia columna a la izquierda del avatar y a la altura del nombre; se aclara al pasar el ratón por la fila. Las sesiones sueltas, las fijadas y las de *Necesitan tu atención* dejan esa columna vacía y todos los avatares de primer nivel quedan alineados.
-- [ ] Un clic en cualquier punto de la columna del triángulo (arriba, en medio o abajo de la cabeza) pliega o despliega el grupo y no selecciona la fila ni empieza un arrastre.
-- [ ] Grupo desplegado: una línea vertical fina baja desde el avatar de la madre y recorre todas sus hijas sin cortes entre filas; con una hija seleccionada o con barra de permiso, la línea sigue visible y no tapa el fondo de selección.
-- [ ] Grupo plegado: la línea desaparece y junto al nombre de la madre sale una cápsula "N más" con el número de hijas ocultas; al desplegar, la cápsula desaparece.
-- [ ] Con un nombre largo en la madre plegada, el nombre se corta y la cápsula "N más" sigue entera.
-- [ ] Tras fijar o cambiar el color de una sesión, el menú *Sesión* de la barra de menús ya refleja el cambio sin tener que reabrir la app.
-- [ ] Clic derecho en la cabeza de un grupo › *Plegar grupo* / *Desplegar grupo* hace lo mismo que el triángulo; en una hija o en una sesión suelta no aparece. Con VoiceOver, la acción *Plegar grupo* de la fila también pliega.
-- [ ] Los grupos plegados siguen plegados al cerrar y volver a abrir Taller.
-- [ ] Ir a una hija oculta (por ⌘K, el aviso, el menú de la barra de menús o ⌘⇧A) despliega su grupo y la deja seleccionada a la vista.
-- [ ] Con tres sesiones de dos repos esperando (A y C en el mismo grupo, B suelta), *Necesitan tu atención*, ⌘K y el menú de la barra de menús las listan en el orden de la barra (A, C, B), y ⌘⇧A desde A va a C.
+- [ ] Un proyecto con todas sus sesiones esperando conserva su cabecera (con número y punto naranja) sin filas debajo; al salir de la espera nada se mueve.
+- [ ] Cerrar la última sesión de un proyecto quita su cabecera.
+- [ ] *Necesitan tu atención*: las filas llevan "Proyecto · rama", una barra naranja de 2 pt a la izquierda del grupo y conservan su número; el orden de ⌘K, la barra de menús y ⌘⇧A coincide con el de la barra.
+- [ ] *Abrir proyecto* (antes *Carpetas*) sale plegada por defecto y el punto azul de "abierta" se mantiene.
+- [ ] Etiquetas de grupo en mayúsculas pequeñas grises; 10 pt de aire entre proyectos y 2 pt entre sesiones.
 
-Arrastrar
+Fila de sesión
 
-- [ ] Arrastrar una madre mueve el grupo entero (madre e hijas) dentro de su bloque.
-- [ ] Arrastrar una hija la reordena dentro de su grupo; nunca pasa a madre.
-- [ ] Con la madre en espera, arrastrar la cabeza provisional (la primera hija) mueve el grupo entero.
-- [ ] Soltar entre *Fijadas* y *Sesiones*, o una hija fuera de su grupo, no cambia nada (ni el orden ni los números ⌘1…⌘9).
-- [ ] Soltar una hija sobre la cabeza de su propio grupo no la mueve y no muestra línea de inserción.
+- [ ] Sin avatar y con sangría bajo la cabecera, alineada con el nombre del proyecto.
+- [ ] Indicador de estado a la izquierda: anillo giratorio con el acento si trabaja (quieto con *Reducir movimiento*), punto naranja si espera, ✓ verde apagado si ha terminado, círculo vacío gris si no hay Claude, icono `terminal` en las terminales.
+- [ ] Línea 1: la rama (repo), el nombre propio si se renombró o la carpeta (sin git); con la misma rama dos veces sale "· 2" en la segunda. ⌘N y los ●/↑↓ de git a la derecha.
+- [ ] Línea 2: la actividad del hook si trabaja ("Editando LoginView.swift", "Pensando"), el mensaje en naranja si espera, el tema o último prompt y "hace 5 min" si terminó, y "Terminal" con la carpeta en las terminales; una línea con corte.
+- [ ] Barra de contexto de 2 pt al pie y el número en mono a la derecha de la línea 2, siempre que haya dato; el color cambia con el nivel.
+- [ ] La barra de permiso (Permitir/Denegar) sigue debajo de la fila.
+- [ ] Selección: fondo con el acento al ~18 % y nombre en semibold; la del panel derecho de la pantalla dividida al ~8 %. Sin bordes, y el acento solo en la barra lateral.
+- [ ] El menú contextual de la fila no tiene *Color* ni *Plegar grupo* y sí *Fijar proyecto* / *Dejar de fijar*.
 
-Arrastrar sesiones
+Arrastrar proyectos y sesiones
 
+- [ ] Arrastrar una cabecera sobre otra del mismo bloque (fijados / resto) reordena proyectos con todas sus sesiones; entre bloques, no cambia nada.
+- [ ] Arrastrar una sesión sobre otra del mismo proyecto la reordena; sobre otro proyecto no se puede (sin línea de inserción) y los números ⌘1…⌘9 no cambian.
 - [ ] Al reordenar aparece una línea de inserción (con un punto al inicio) en el hueco exacto donde caerá la sesión: encima de la fila destino si sube, debajo si baja. Comprobarlo subiendo y bajando.
-- [ ] Arrastrando una madre (o una sesión suelta) sobre un grupo, la línea va en el límite del grupo, no entre sus filas.
-- [ ] La fila arrastrada, y las hijas visibles si es una madre, quedan atenuadas mientras dura el arrastre.
-- [ ] Sobre un destino no válido (otro bloque, una hija fuera de su grupo, la misma fila, la cabeza de su propio grupo) no hay línea.
+- [ ] Sobre un destino no válido (otro proyecto o la misma fila) no hay línea.
+- [ ] La fila arrastrada queda atenuada mientras dura el arrastre.
 - [ ] Al soltar, el cambio de orden se anima (unos 0,2 s).
-- [ ] Al reordenar una hija, la línea empieza en la columna de las madres (no respeta la sangría): anotar si molesta.
 - [ ] Si durante el arrastre una sesión pasa a esperar, la línea puede quedarse donde estaba hasta mover el cursor a otra fila (comportamiento conocido).
 - [ ] Con dos o más sesiones, al empezar a arrastrar una sesión aparece sobre la zona de terminales la capa con las mitades *Izquierda* y *Derecha*; la mitad bajo el cursor se resalta con el avatar, el nombre y "Soltar a la izquierda" / "Soltar a la derecha", y la otra queda tenue.
 - [ ] Con una sola sesión abierta no aparece la capa.
@@ -302,7 +304,7 @@ Otros accesos
 - [ ] ⌘K › *Nueva terminal…* abre la paleta en *Terminal*.
 - [ ] Clic derecho en cualquier sesión › *Abrir terminal aquí* abre una terminal en su carpeta.
 - [ ] Desde una sesión en un worktree, *Abrir terminal aquí* abre la terminal en la carpeta del worktree, no en la del repo principal.
-- [ ] La terminal abierta así se anida bajo la sesión de origen en la barra lateral.
+- [ ] La terminal abierta así sale en el mismo proyecto que la sesión de origen.
 
 Aspecto
 

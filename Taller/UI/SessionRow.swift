@@ -2,79 +2,49 @@ import AppKit
 import SwiftUI
 import TallerCore
 
-/// Fila de la barra lateral: icono, nombre, atajo, rama y estado con actividad.
+/// Fila de sesión de la barra lateral (spec §5): indicador de estado, título y, debajo, qué hace o
+/// qué pide, con el contexto en número y en una barra fina al pie. Sin avatar: va sangrada bajo
+/// la cabecera de su proyecto, con el título alineado con el nombre del proyecto.
 struct SessionRow: View {
     let session: SessionModel
-    /// Su sitio en Fijadas/Sesiones (hija, cabeza de grupo); `nil` en "Necesitan tu atención",
-    /// donde no se anida.
-    var layout: SidebarRow? = nil
+    /// Título de la fila (`AppModel.rowTitles`), calculado una vez por la barra.
+    let rowTitle: String
     let shortcut: Int?
     let isSelected: Bool
     /// Está en el panel derecho de la pantalla dividida.
     var isSecondary = false
+    /// Antepone "Proyecto · " al título: fuera de su sección ("Necesitan tu atención") hace falta
+    /// saber de qué proyecto es.
+    var showsProject = false
     /// Borde en el que se pinta la línea de inserción al arrastrar otra fila; `nil` sin línea.
     var insertion: InsertionMarker.Edge? = nil
-    /// Es la fila arrastrada o una hija pintada de la madre arrastrada: se atenúa.
+    /// Es la fila arrastrada: se atenúa.
     var isDragged = false
     let actions: AppActions
 
     @State private var hovering = false
 
-    /// Pie del avatar de la cabeza (margen 7 + ajuste 1 + avatar 22) más 3 pt de aire: desde ahí
-    /// baja la línea guía de un grupo desplegado.
-    private static let headAvatarBottom: CGFloat = 33
     /// Desplazamiento de la línea de inserción desde el borde de la fila: la mitad del punto (3 pt) más
     /// la mitad del hueco de 2 pt entre filas, para que quede en medio del hueco.
     private static let insertionOffset: CGFloat = 4
+    /// Lado del indicador de estado.
+    private static let indicatorSize: CGFloat = 12
+    /// Margen derecho del contenido.
+    private static let trailingPadding: CGFloat = 8
 
     private var model: AppModel { actions.model }
-    private var isChild: Bool { layout?.isChild ?? false }
-    private var avatarSize: CGFloat { isChild ? 18 : 22 }
-    private var indent: CGFloat { isChild ? SessionGroupChrome.childIndent : 0 }
-    /// Clave del grupo (id de su cabeza) si esta fila es su cabeza (real o provisional) y tiene hijas.
-    private var headGroupKey: String? {
-        guard let layout, !layout.isChild, layout.childCount > 0 else { return nil }
-        return layout.groupKey
-    }
-    private var isCollapsed: Bool {
-        headGroupKey.map(model.collapsedGroups.contains) ?? false
-    }
 
     var body: some View {
-        // La columna del triángulo va fuera del botón y del fondo de la fila: su clic no selecciona.
-        HStack(spacing: 0) {
-            if !isChild {
-                disclosureColumn
-            }
-            rowBody
-        }
-        .overlay(alignment: .topLeading) {
-            // En una cabeza desplegada, la línea guía baja desde su avatar hasta la primera hija.
-            if headGroupKey != nil, !isCollapsed {
-                GroupGuideLine()
-                    .padding(.top, Self.headAvatarBottom)
-                    .padding(.bottom, -1)
-                    .offset(x: SessionGroupChrome.guideX)
-            }
-        }
+        rowBody
         .onHover { hovering = $0 }
         .opacity(isDragged ? 0.4 : 1)
-        .padding(.leading, indent)
-        .overlay(alignment: .leading) {
-            // En una hija, la línea cubre su alto y el hueco de 2 pt hasta las vecinas.
-            if isChild {
-                GroupGuideLine()
-                    .padding(.vertical, -1)
-                    .offset(x: SessionGroupChrome.guideX)
-            }
-        }
         // La fila con línea de inserción va por encima de las vecinas: la línea sobresale
         // hacia la siguiente y, si no, quedaría tapada por su fondo.
         .zIndex(insertion != nil ? 1 : 0)
         // En un overlay para no cambiar la altura de la fila; centrada en el hueco entre filas.
         .overlay(alignment: insertion == .bottom ? .bottom : .top) {
             if let insertion {
-                insertionLine
+                InsertionLine()
                     .offset(y: insertion == .top ? -Self.insertionOffset : Self.insertionOffset)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -85,36 +55,17 @@ struct SessionRow: View {
         }
     }
 
-    /// Columna izquierda: el triángulo en la cabeza de un grupo; vacía en el resto, para que
-    /// todas las filas de primer nivel queden alineadas.
-    @ViewBuilder
-    private var disclosureColumn: some View {
-        if let key = headGroupKey {
-            GroupDisclosure(collapsed: isCollapsed, highlighted: hovering, title: groupToggleTitle) {
-                model.toggleGroup(key)
-            }
-        } else {
-            Color.clear.frame(width: SessionGroupChrome.columnWidth)
-        }
-    }
-
     private var rowBody: some View {
         // Los botones del permiso van fuera del botón de la fila: dentro de otro botón no
         // siempre reciben el clic.
         VStack(alignment: .leading, spacing: 0) {
             Button { actions.select(session.id) } label: {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    content(activity: activityText(now: context.date))
+                    content(detail: detailText(now: context.date))
                 }
             }
             .buttonStyle(.plain)
             .help(helpText)
-            // VoiceOver también pliega desde la fila, sin buscar el triángulo.
-            .accessibilityActions {
-                if let key = headGroupKey {
-                    Button(groupToggleTitle) { model.toggleGroup(key) }
-                }
-            }
             if let permission = session.pendingPermission {
                 permissionBar(permission)
             }
@@ -136,10 +87,10 @@ struct SessionRow: View {
             Button("Nueva sesión en un worktree…") { actions.newWorktree(from: session.id) }
         }
         Divider()
-        SessionStyleMenu(model: model, id: session.id)
-        if let key = headGroupKey {
-            Button(groupToggleTitle) { model.toggleGroup(key) }
-        }
+        // El color y plegar son del proyecto: están en su cabecera.
+        let key = model.projectKey(for: session.id)
+        let pinned = model.isProjectPinned(key)
+        Button(pinned ? "Dejar de fijar" : "Fijar proyecto") { model.setProjectPinned(!pinned, key: key) }
         Divider()
         Button("Cerrar sesión") { actions.requestClose(session.id) }
         if session.git?.isLinkedWorktree == true {
@@ -147,26 +98,28 @@ struct SessionRow: View {
         }
     }
 
-    /// Línea de inserción como la de Finder: punto de 6 pt al inicio y línea de 2 pt.
-    private var insertionLine: some View {
-        HStack(spacing: 0) {
-            Circle().fill(Theme.accent).frame(width: 6, height: 6)
-            Rectangle().fill(Theme.accent).frame(height: 2)
-        }
-        .frame(height: 6)
+    // MARK: Textos
+
+    private var folder: String { (session.record.path as NSString).lastPathComponent }
+
+    /// Línea 1: nombre propio, rama o carpeta; con el proyecto delante si hace falta.
+    private var title: String {
+        let title = rowTitle
+        return showsProject ? "\(model.projectName(for: session.id)) · \(title)" : title
     }
 
-    /// Plegar o desplegar el grupo: en el triángulo, el menú contextual y VoiceOver.
-    private var groupToggleTitle: String {
-        isCollapsed ? "Desplegar grupo" : "Plegar grupo"
+    /// Línea 2: qué hace, qué pide o el tema y cuándo terminó; la carpeta si es una terminal.
+    private func detailText(now: Date) -> String {
+        if session.folderMissing { return "La carpeta ya no existe" }
+        return SessionText.rowDetail(session.status, kind: session.kind, topic: session.topic, folder: folder,
+                                     waitingSince: session.waitingSince, now: now)
     }
 
-    /// Ayuda de la fila: el título completo y el último prompt (la fila los corta a una línea).
+    /// Ayuda de la fila: la carpeta si el título no la dice, y el tema y el último prompt
+    /// completos (la fila los corta a una línea).
     private var helpText: String {
         var lines: [String] = []
-        // Con nombre propio, la carpeta ya no se ve en la fila.
-        let folder = (session.record.path as NSString).lastPathComponent
-        if !session.displayName.hasPrefix(folder) {
+        if rowTitle != folder {
             lines.append("Carpeta: \(folder)")
         }
         if let title = SessionText.topic(title: session.conversationTitle, lastPrompt: nil) {
@@ -178,112 +131,91 @@ struct SessionRow: View {
         return lines.joined(separator: "\n")
     }
 
-    private func activityText(now: Date) -> String {
-        session.folderMissing
-            ? "La carpeta ya no existe"
-            : SessionText.activity(session.status, now: now, waitingSince: session.waitingSince, kind: session.kind)
-    }
+    // MARK: Contenido
 
-    private func content(activity: String) -> some View {
-        let style = Theme.style(for: session.status)
-        return HStack(alignment: .top, spacing: 9) {
-            SessionAvatarView(name: session.displayName, kind: session.kind, size: avatarSize,
-                              colorIndex: model.colorIndex(for: session.id))
-                .padding(.top, isChild ? 2 : 1)
+    private func content(detail: String) -> some View {
+        let isWaiting = if case .waiting = session.status { true } else { false }
+        return HStack(alignment: .top, spacing: 0) {
+            // El indicador ocupa la columna del avatar de la cabecera, centrado en ella; el texto
+            // empieza donde el nombre del proyecto.
+            StatusIndicator(status: session.status, kind: session.kind, size: Self.indicatorSize)
+                .frame(width: ProjectHeader.avatarSize, height: 16)
+                .padding(.leading, ProjectHeader.avatarLeading)
+                .padding(.trailing, ProjectHeader.nameLeading - ProjectHeader.avatarLeading - ProjectHeader.avatarSize)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 8) {
-                    Text(session.displayName)
-                        .font(Theme.chrome(13, isSelected ? .semibold : .medium))
+                titleLine
+                HStack(spacing: 6) {
+                    Text(detail)
+                        .font(Theme.chrome(12))
+                        .foregroundStyle(isWaiting ? Theme.attentionTitle : Theme.secondaryText)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                    if isCollapsed, let count = layout?.childCount {
-                        Text("\(count) más")
-                            .font(Theme.chrome(11, .medium))
-                            .monospacedDigit()
-                            .foregroundStyle(Theme.secondaryText)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 1)
-                            .background(Theme.chipBackground, in: Capsule())
-                            .fixedSize()
-                            .help(count == 1 ? "1 sesión anidada más" : "\(count) sesiones anidadas más")
-                    }
                     Spacer(minLength: 0)
-                    if let gauge = session.contextGauge, gauge.level >= .warning {
+                    if let gauge = session.contextGauge {
                         Text("\(gauge.percent) %")
-                            .font(Theme.mono(11, .semibold))
+                            .font(Theme.mono(11))
                             .foregroundStyle(Theme.context(gauge.level))
+                            .fixedSize()
                             .help("Contexto al \(gauge.percent) %: \(gauge.level.advice)")
                     }
-                    // El atajo solo se ve al pasar el ratón: así la lista no se llena de ⌘1…⌘9.
-                    if let shortcut {
-                        Text("⌘\(shortcut)")
-                            .font(Theme.chrome(11))
-                            .foregroundStyle(Theme.mutedText)
-                            .opacity(hovering ? 1 : 0)
-                    }
                 }
-                // En una hija el nombre suele repetir el del repo: la rama sube y el tema baja.
-                if isChild {
-                    branchLine(color: Theme.secondaryText)
-                    topicLine
-                } else {
-                    topicLine
-                    branchLine(color: Theme.tertiaryText)
+                if let gauge = session.contextGauge {
+                    ContextBar(gauge: gauge)
+                        .padding(.top, 3)
                 }
-                HStack(spacing: 6) {
-                    StatusDot(color: style.dot)
-                    Text(activity)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                }
-                .font(Theme.chrome(12))
-                .foregroundStyle(style.activity)
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 7)
+        .padding(.trailing, Self.trailingPadding)
+        .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(RoundedRectangle(cornerRadius: 6))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityText(activity: activity))
+        .accessibilityLabel(accessibilityText(detail: detail))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 
-    @ViewBuilder
-    private var topicLine: some View {
-        if let topic = session.topic {
-            Text(topic)
-                .font(Theme.chrome(12))
-                .foregroundStyle(Theme.secondaryText)
+    private var titleLine: some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .font(Theme.chrome(13, isSelected ? .semibold : .regular))
+                .foregroundStyle(isSelected ? Theme.text : Theme.branchText)
                 .lineLimit(1)
                 .truncationMode(.tail)
+            Spacer(minLength: 0)
+            gitMarks
+            // El atajo solo se ve al pasar el ratón: así la lista no se llena de ⌘1…⌘9.
+            if let shortcut {
+                Text("⌘\(shortcut)")
+                    .font(Theme.chrome(11))
+                    .foregroundStyle(Theme.mutedText)
+                    .fixedSize()
+                    .opacity(hovering ? 1 : 0)
+            }
         }
     }
 
+    /// ● si hay cambios sin commitear y ↑↓ respecto a la rama remota.
     @ViewBuilder
-    private func branchLine(color: Color) -> some View {
+    private var gitMarks: some View {
         if let git = session.git {
-            HStack(spacing: 6) {
-                Text(git.branch)
-                    .foregroundStyle(color)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                if git.files > 0 {
-                    Text("●")
-                        .foregroundStyle(Theme.attentionTitle)
-                        .help("\(git.files) \(git.files == 1 ? "fichero" : "ficheros") sin commitear")
-                }
-                let sync = SessionText.aheadBehind(ahead: git.ahead, behind: git.behind)
-                if !sync.isEmpty {
-                    Text(sync).foregroundStyle(Theme.tertiaryText).fixedSize()
-                }
+            if git.files > 0 {
+                Text("●")
+                    .font(Theme.mono(11))
+                    .foregroundStyle(Theme.attentionTitle)
+                    .help("\(git.files) \(git.files == 1 ? "fichero" : "ficheros") sin commitear")
             }
-            .font(Theme.mono(11))
+            let sync = SessionText.aheadBehind(ahead: git.ahead, behind: git.behind)
+            if !sync.isEmpty {
+                Text(sync)
+                    .font(Theme.mono(11))
+                    .foregroundStyle(Theme.tertiaryText)
+                    .fixedSize()
+            }
         }
     }
 
     /// Lo que pide Claude Code y los botones para responder sin ir a la terminal. Alineado con
-    /// el texto de la fila (detrás del avatar).
+    /// el texto de la fila.
     private func permissionBar(_ permission: PendingPermission) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             if permission.activity != nil {
@@ -301,8 +233,8 @@ struct SessionRow: View {
                     .foregroundStyle(Theme.secondaryText)
             }
         }
-        .padding(.leading, 8 + avatarSize + 9)
-        .padding(.trailing, 8)
+        .padding(.leading, ProjectHeader.nameLeading)
+        .padding(.trailing, Self.trailingPadding)
         .padding(.bottom, 7)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -323,28 +255,24 @@ struct SessionRow: View {
               : "Pulsa Esc en el diálogo de Claude Code: no permitir")
     }
 
-    /// Seleccionada: fondo plano. Panel derecho: el mismo a media opacidad. Encima: el de hover.
+    /// Seleccionada: el acento. Panel derecho: el mismo, más tenue. Si no, el de pasar el ratón.
     private var rowBackground: Color {
-        if isSelected { return Theme.selectedRow }
-        if isSecondary { return Theme.selectedRow.opacity(0.5) }
+        if isSelected { return Theme.sidebarSelectedRow }
+        if isSecondary { return Theme.secondarySelectedRow }
         return hovering ? Theme.hoverFill : .clear
     }
 
-    private func accessibilityText(activity: String) -> String {
-        var parts = [session.displayName]
-        if let topic = session.topic { parts.append(topic) }
+    private func accessibilityText(detail: String) -> String {
+        var parts = [rowTitle, "proyecto \(model.projectName(for: session.id))"]
         if let git = session.git {
             parts.append(git.isLinkedWorktree ? "worktree en la rama \(git.branch)" : "rama \(git.branch)")
             if git.files > 0 { parts.append("cambios sin commitear") }
             let sync = SessionText.aheadBehindSummary(ahead: git.ahead, behind: git.behind)
             if !sync.isEmpty { parts.append(sync) }
         }
-        parts.append(activity)
-        if let gauge = session.contextGauge, gauge.level >= .warning {
+        parts.append(detail)
+        if let gauge = session.contextGauge {
             parts.append("contexto al \(gauge.percent) por ciento")
-        }
-        if isCollapsed, let count = layout?.childCount {
-            parts.append(count == 1 ? "1 sesión anidada más, plegada" : "\(count) sesiones anidadas más, plegadas")
         }
         if let shortcut { parts.append("Comando \(shortcut)") }
         if isSecondary { parts.append("panel derecho") }
@@ -352,21 +280,114 @@ struct SessionRow: View {
     }
 }
 
-/// *Fijar arriba* / *Dejar de fijar* y el submenú *Color*: en el menú contextual de la fila y en
-/// el menú Sesión.
+/// Indicador de estado de la fila (spec §5): anillo que gira (trabajando), punto naranja
+/// (espera), ✓ (terminado), círculo vacío (sin arrancar o Claude cerrado) o el icono de
+/// terminal (las terminales no tienen estado de Claude).
+private struct StatusIndicator: View {
+    let status: SessionStatus
+    let kind: SessionKind
+    let size: CGFloat
+
+    var body: some View {
+        Group {
+            if kind == .terminal {
+                Image(systemName: "terminal")
+                    .font(.system(size: size - 1))
+                    .foregroundStyle(Theme.mutedText)
+            } else {
+                switch status {
+                case .working:
+                    WorkingRing(size: size)
+                case .waiting:
+                    Circle()
+                        .fill(Theme.attentionTitle)
+                        .frame(width: size * 0.6, height: size * 0.6)
+                case .idle:
+                    Image(systemName: "checkmark")
+                        .font(.system(size: size - 2, weight: .semibold))
+                        .foregroundStyle(Theme.added.opacity(0.7))
+                case .notStarted, .claudeExited:
+                    Circle()
+                        .strokeBorder(Theme.mutedText, lineWidth: 1.2)
+                        .frame(width: size - 2, height: size - 2)
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Anillo de "trabajando": da una vuelta por segundo (a ~10 fotogramas por segundo, que basta y cuesta poco); quieto con *Reducir movimiento*. El
+/// ángulo sale de la hora, así que no depende de animaciones que la barra pueda interrumpir.
+private struct WorkingRing: View {
+    let size: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        if reduceMotion {
+            ring(angle: .zero)
+        } else {
+            TimelineView(.animation(minimumInterval: 1.0 / 10)) { context in
+                let seconds = context.date.timeIntervalSinceReferenceDate
+                ring(angle: .degrees(seconds.truncatingRemainder(dividingBy: 1) * 360))
+            }
+        }
+    }
+
+    private func ring(angle: Angle) -> some View {
+        Circle()
+            .trim(from: 0, to: 0.7)
+            .stroke(Theme.accent, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+            .frame(width: size - 2, height: size - 2)
+            .rotationEffect(angle)
+    }
+}
+
+/// Barra de contexto de 2 pt al pie de la fila: ancho proporcional al % y color por nivel.
+private struct ContextBar: View {
+    let gauge: ContextGauge
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.quietFill)
+                Capsule()
+                    .fill(Theme.context(gauge.level))
+                    .frame(width: proxy.size.width * CGFloat(gauge.percent) / 100)
+            }
+        }
+        .frame(height: 2)
+        .accessibilityHidden(true)
+    }
+}
+
+/// *Fijar proyecto* / *Dejar de fijar* y el submenú *Color*, sobre el proyecto de la sesión
+/// seleccionada: en el menú Sesión.
 struct SessionStyleMenu: View {
     let model: AppModel
     let id: UUID
 
     var body: some View {
-        let pinned = model.isPinned(id)
-        Button(pinned ? "Dejar de fijar" : "Fijar arriba") { model.setPinned(!pinned, for: id) }
-        let current = model.colorIndex(for: id)
+        let key = model.projectKey(for: id)
+        let pinned = model.isProjectPinned(key)
+        Button(pinned ? "Dejar de fijar" : "Fijar proyecto") { model.setProjectPinned(!pinned, key: key) }
+        ProjectColorMenu(model: model, key: key)
+    }
+}
+
+/// Submenú *Color* del avatar de un proyecto: automático o un tono de la paleta.
+struct ProjectColorMenu: View {
+    let model: AppModel
+    let key: String
+
+    var body: some View {
+        let current = model.projectColor(key)
         Menu("Color") {
-            Toggle("Automático", isOn: Binding(get: { current == nil }, set: { _ in model.setColor(nil, for: id) }))
+            Toggle("Automático", isOn: Binding(get: { current == nil }, set: { _ in model.setProjectColor(nil, key: key) }))
             Divider()
             ForEach(Theme.avatarColorNames.indices, id: \.self) { index in
-                Toggle(isOn: Binding(get: { current == index }, set: { _ in model.setColor(index, for: id) })) {
+                Toggle(isOn: Binding(get: { current == index }, set: { _ in model.setProjectColor(index, key: key) })) {
                     Label {
                         Text(Theme.avatarColorNames[index])
                     } icon: {

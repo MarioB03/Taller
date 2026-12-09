@@ -56,6 +56,10 @@ enum Theme {
     static let chipBackground = Color(dark: 0x17191D, light: 0xECEEF1)
     /// Selección plana y neutra, como la de las barras laterales de macOS (sin borde).
     static let selectedRow = Color(dark: 0xFFFFFF, light: 0x000000).opacity(0.09)
+    /// Sesión seleccionada en la barra lateral (fila o cabecera de su proyecto plegado): el acento.
+    static let sidebarSelectedRow = accent.opacity(0.18)
+    /// La sesión del panel derecho de la pantalla dividida: el mismo acento, más tenue.
+    static let secondarySelectedRow = accent.opacity(0.08)
     static let selectedRowBorder = Color(dark: 0x30456B, light: 0xA8BFE8)
     /// Fondo al pasar el ratón por filas y botones sin marco.
     static let hoverFill = Color(dark: 0xFFFFFF, light: 0x000000).opacity(0.05)

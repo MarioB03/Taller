@@ -156,13 +156,11 @@ struct ProjectsSection: View {
                     .font(.system(size: 8, weight: .bold))
                     .frame(width: 10)
                     .accessibilityHidden(true)
-                Text(ProjectFolders.displayPath(root))
+                SidebarGroupLabel(title: "Abrir proyecto",
+                                  color: headerHovering ? Theme.secondaryText : Theme.tertiaryText)
                     .lineLimit(1)
-                    // Si no cabe se corta por el principio: lo que distingue la carpeta es el final.
-                    .truncationMode(.head)
                 Spacer(minLength: 0)
             }
-            .font(Theme.chrome(11, .semibold))
             .foregroundStyle(headerHovering ? Theme.secondaryText : Theme.tertiaryText)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
@@ -172,7 +170,7 @@ struct ProjectsSection: View {
         .buttonStyle(.plain)
         .onHover { headerHovering = $0 }
         .help(isOpen ? "Ocultar las carpetas de \(root.path)" : "Mostrar las carpetas de \(root.path)")
-        .accessibilityLabel("Proyectos en \(ProjectFolders.displayPath(root))")
+        .accessibilityLabel("Abrir proyecto, carpetas de \(ProjectFolders.displayPath(root))")
         .accessibilityValue(isOpen ? "desplegada" : "plegada")
         .accessibilityAddTraits(.isHeader)
     }

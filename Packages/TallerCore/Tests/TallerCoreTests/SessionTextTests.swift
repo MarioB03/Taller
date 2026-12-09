@@ -147,3 +147,49 @@ import Testing
         #expect(XcodeProject.find(in: dir.appendingPathComponent("no-existe")) == nil)
     }
 }
+
+@Suite struct SessionTextRowDetailTests {
+    private let now = Date(timeIntervalSinceReferenceDate: 1_000_000)
+
+    @Test func terminalDiceTerminalYCarpeta() {
+        #expect(SessionText.rowDetail(.idle(since: now), kind: .terminal, topic: "tema", folder: "Taller",
+                                      waitingSince: nil, now: now) == "Terminal · Taller")
+    }
+
+    @Test func workingMuestraLaActividad() {
+        let s = SessionStatus.working(since: now.addingTimeInterval(-84), activity: "Bash")
+        #expect(SessionText.rowDetail(s, kind: .claude, topic: "tema", folder: "f",
+                                      waitingSince: nil, now: now) == "Bash · 1:24")
+    }
+
+    @Test func waitingMuestraElMensaje() {
+        #expect(SessionText.rowDetail(.waiting(message: "Necesita permiso"), kind: .claude, topic: "tema",
+                                      folder: "f", waitingSince: nil, now: now) == "Necesita permiso")
+        #expect(SessionText.rowDetail(.waiting(message: "Necesita permiso"), kind: .claude, topic: nil,
+                                      folder: "f", waitingSince: now.addingTimeInterval(-240), now: now)
+            == "Necesita permiso · hace 4 min")
+    }
+
+    @Test func idleConTemaLlevaHaceNMin() {
+        let s = SessionStatus.idle(since: now.addingTimeInterval(-5 * 60))
+        #expect(SessionText.rowDetail(s, kind: .claude, topic: "Arreglar login", folder: "f",
+                                      waitingSince: nil, now: now) == "Arreglar login · hace 5 min")
+        #expect(SessionText.rowDetail(.idle(since: now), kind: .claude, topic: "Arreglar login", folder: "f",
+                                      waitingSince: nil, now: now) == "Arreglar login")
+    }
+
+    @Test func idleSinTemaDiceTerminoHaceNMin() {
+        let s = SessionStatus.idle(since: now.addingTimeInterval(-5 * 60))
+        #expect(SessionText.rowDetail(s, kind: .claude, topic: nil, folder: "f",
+                                      waitingSince: nil, now: now) == "Terminó hace 5 min")
+        #expect(SessionText.rowDetail(.idle(since: now), kind: .claude, topic: "", folder: "f",
+                                      waitingSince: nil, now: now) == "Lista")
+    }
+
+    @Test func elRestoDaLaActividad() {
+        #expect(SessionText.rowDetail(.notStarted, kind: .claude, topic: "t", folder: "f",
+                                      waitingSince: nil, now: now) == "Sin abrir")
+        #expect(SessionText.rowDetail(.claudeExited, kind: .claude, topic: "t", folder: "f",
+                                      waitingSince: nil, now: now) == "Claude Code cerrado")
+    }
+}
