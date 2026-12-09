@@ -30,7 +30,7 @@ struct SessionRow: View {
     private var isChild: Bool { layout?.isChild ?? false }
     private var avatarSize: CGFloat { isChild ? 18 : 22 }
     private var indent: CGFloat { isChild ? Self.childIndent : 0 }
-    /// Repo del grupo si esta fila es su cabeza (real o provisional) y tiene hijas.
+    /// Clave del grupo (id de su cabeza) si esta fila es su cabeza (real o provisional) y tiene hijas.
     private var headGroupKey: String? {
         guard let layout, !layout.isChild, layout.childCount > 0 else { return nil }
         return layout.groupKey
@@ -115,7 +115,7 @@ struct SessionRow: View {
         .buttonStyle(.plain)
         .offset(x: -1, y: 6)
         .opacity(hovering || collapsed ? 1 : 0)
-        .help(collapsed ? "Mostrar las sesiones del mismo repo" : "Ocultar las sesiones del mismo repo")
+        .help(collapsed ? "Mostrar las sesiones anidadas" : "Ocultar las sesiones anidadas")
         .accessibilityLabel(groupToggleTitle)
     }
 
@@ -173,7 +173,7 @@ struct SessionRow: View {
                             .monospacedDigit()
                             .foregroundStyle(Theme.mutedText)
                             .fixedSize()
-                            .help(count == 1 ? "1 sesión más del mismo repo" : "\(count) sesiones más del mismo repo")
+                            .help(count == 1 ? "1 sesión anidada más" : "\(count) sesiones anidadas más")
                     }
                     Spacer(minLength: 0)
                     if let gauge = session.contextGauge, gauge.level >= .warning {
@@ -312,7 +312,7 @@ struct SessionRow: View {
             parts.append("contexto al \(gauge.percent) por ciento")
         }
         if isCollapsed, let count = layout?.childCount {
-            parts.append(count == 1 ? "1 sesión más del mismo repo, plegada" : "\(count) sesiones más del mismo repo, plegadas")
+            parts.append(count == 1 ? "1 sesión anidada más, plegada" : "\(count) sesiones anidadas más, plegadas")
         }
         if let shortcut { parts.append("Comando \(shortcut)") }
         if isSecondary { parts.append("panel derecho") }
