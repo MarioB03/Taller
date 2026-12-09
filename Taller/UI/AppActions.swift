@@ -292,6 +292,25 @@ struct AppActions {
         if !model.isSplit { window.focusedPane = .primary }
     }
 
+    /// Cierra todas las sesiones del proyecto. La confirmación (si alguna trabaja) la pide quien
+    /// llama, con `model.closeProjectNeedsConfirmation(_:)`.
+    func closeProject(_ key: String) {
+        guard windowIsVisible else { return }
+        if let focusedID, model.projectKey(for: focusedID) == key { window.findOpen = false }
+        model.closeProject(key)
+        if !model.isSplit { window.focusedPane = .primary }
+    }
+
+    /// Sesión nueva de `kind` en la carpeta principal del proyecto (el `+` de su cabecera).
+    func newSession(inProject key: String, kind: SessionKind) {
+        guard windowIsVisible else { return }
+        dismissOverlays()
+        window.findOpen = false
+        window.statsOpen = false
+        model.newSession(inProject: key, kind: kind)
+        window.focusedPane = .primary
+    }
+
     // MARK: Shell auxiliar, prompts y worktrees
 
     /// ⌘J: muestra u oculta la shell auxiliar de la sesión con foco.

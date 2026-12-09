@@ -34,7 +34,7 @@ struct SessionRow: View {
         // En un overlay para no cambiar la altura de la fila; centrada en el hueco entre filas.
         .overlay(alignment: insertion == .bottom ? .bottom : .top) {
             if let insertion {
-                insertionLine
+                InsertionLine()
                     .offset(y: insertion == .top ? -Self.insertionOffset : Self.insertionOffset)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -83,15 +83,6 @@ struct SessionRow: View {
         if session.git?.isLinkedWorktree == true {
             Button("Cerrar y eliminar worktree…") { actions.requestRemoveWorktree(session.id) }
         }
-    }
-
-    /// Línea de inserción como la de Finder: punto de 6 pt al inicio y línea de 2 pt.
-    private var insertionLine: some View {
-        HStack(spacing: 0) {
-            Circle().fill(Theme.accent).frame(width: 6, height: 6)
-            Rectangle().fill(Theme.accent).frame(height: 2)
-        }
-        .frame(height: 6)
     }
 
     /// Ayuda de la fila: el título completo y el último prompt (la fila los corta a una línea).
@@ -275,6 +266,16 @@ struct SessionStyleMenu: View {
         let key = model.projectKey(for: id)
         let pinned = model.isProjectPinned(key)
         Button(pinned ? "Dejar de fijar" : "Fijar proyecto") { model.setProjectPinned(!pinned, key: key) }
+        ProjectColorMenu(model: model, key: key)
+    }
+}
+
+/// Submenú *Color* del avatar de un proyecto: automático o un tono de la paleta.
+struct ProjectColorMenu: View {
+    let model: AppModel
+    let key: String
+
+    var body: some View {
         let current = model.projectColor(key)
         Menu("Color") {
             Toggle("Automático", isOn: Binding(get: { current == nil }, set: { _ in model.setProjectColor(nil, key: key) }))

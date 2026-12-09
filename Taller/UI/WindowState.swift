@@ -26,6 +26,9 @@ final class WindowState {
     /// Sesión que se está arrastrando desde la barra lateral (la última que empezó un arrastre).
     /// Se limpia al soltar el botón, haya drop o no.
     var draggingSession: UUID?
+    /// Proyecto (clave) cuya cabecera se está arrastrando en la barra lateral. Se limpia al
+    /// soltar el botón, haya drop o no.
+    var draggingProject: String?
 
     // MARK: Barra lateral
 

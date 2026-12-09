@@ -40,6 +40,16 @@
 			<key>UTTypeIdentifier</key>
 			<string>local.taller.session-row</string>
 		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Proyecto de Taller</string>
+			<key>UTTypeIdentifier</key>
+			<string>local.taller.project-header</string>
+		</dict>
 	</array>
 </dict>
 </plist>

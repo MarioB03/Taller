@@ -91,3 +91,6 @@ targets:
           - UTTypeIdentifier: local.taller.session-row
             UTTypeDescription: Sesión de Taller
             UTTypeConformsTo: [public.data]
+          - UTTypeIdentifier: local.taller.project-header
+            UTTypeDescription: Proyecto de Taller
+            UTTypeConformsTo: [public.data]
