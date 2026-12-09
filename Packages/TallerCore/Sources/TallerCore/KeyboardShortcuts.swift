@@ -44,8 +44,8 @@ public enum KeyboardShortcutCatalog {
         ]),
         ShortcutGroup(title: "Terminal", items: [
             ShortcutItem(title: "Buscar…", keys: "⌘F"),
-            ShortcutItem(title: "Buscar más abajo", keys: "⌘G"),
-            ShortcutItem(title: "Buscar más arriba", keys: "⌘⇧G"),
+            ShortcutItem(title: "Buscar más arriba", keys: "⌘G"),
+            ShortcutItem(title: "Buscar más abajo", keys: "⌘⇧G"),
             ShortcutItem(title: "Aumentar texto", keys: "⌘+"),
             ShortcutItem(title: "Reducir texto", keys: "⌘−"),
             ShortcutItem(title: "Tamaño real", keys: "⌘0"),

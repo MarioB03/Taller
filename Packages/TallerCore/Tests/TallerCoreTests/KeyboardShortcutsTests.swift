@@ -21,6 +21,11 @@ import Testing
         #expect(teclas.contains("⌘/"))
     }
 
+    @Test func buscarArribaYAbajoCoincidenConElMenu() {
+        #expect(todas.contains(ShortcutItem(title: "Buscar más arriba", keys: "⌘G")))
+        #expect(todas.contains(ShortcutItem(title: "Buscar más abajo", keys: "⌘⇧G")))
+    }
+
     @Test func anchoSeLimita() {
         #expect(SidebarWidth.clamped(100) == 220)
         #expect(SidebarWidth.clamped(500) == 420)
