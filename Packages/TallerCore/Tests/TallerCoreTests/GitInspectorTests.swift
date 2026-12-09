@@ -152,6 +152,28 @@ struct GitInspectorTests {
         #expect(repoInfo.commonDir == common)
         #expect(worktreeInfo.commonDir == common)
         #expect(worktreeInfo.branch == "otra")
+        #expect(repoInfo.isLinkedWorktree == false)
+        #expect(worktreeInfo.isLinkedWorktree == true)
+
+        let repoIdentity = await GitInspector.repoIdentity(at: repo.path)
+        let worktreeIdentity = await GitInspector.repoIdentity(at: worktree.path)
+        #expect(repoIdentity?.key == common)
+        #expect(repoIdentity?.isLinkedWorktree == false)
+        #expect(worktreeIdentity?.key == common)
+        #expect(worktreeIdentity?.isLinkedWorktree == true)
+        #expect(await GitInspector.repoIdentity(at: base.path) == nil)
+    }
+
+    // MARK: isLinkedWorktree
+
+    @Test func worktreeEnlazadoSiGitDirYCommonDirDifieren() {
+        // Repo principal: rutas relativas iguales, o una relativa y otra absoluta al mismo sitio.
+        #expect(!GitInspector.isLinkedWorktree(revParseOutput: ".git\n.git", in: "/r"))
+        #expect(!GitInspector.isLinkedWorktree(revParseOutput: "/r/.git\n.git", in: "/r"))
+        // Worktree: git-dir dentro de worktrees/ del repo común.
+        #expect(GitInspector.isLinkedWorktree(revParseOutput: "/r/.git/worktrees/wt\n/r/.git", in: "/wt"))
+        // Salida inesperada: no se considera worktree.
+        #expect(!GitInspector.isLinkedWorktree(revParseOutput: "/r/.git", in: "/r"))
     }
 
     // MARK: tuberías heredadas por procesos que git deja vivos

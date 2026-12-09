@@ -95,14 +95,21 @@ public enum GitInspector {
     /// Clave del repo en `url` (su `.git` común), igual para el repo y sus worktrees. `nil` si no
     /// es un repo o git falla. Ejecuta git fuera del pool cooperativo.
     public static func repoKey(at url: URL) async -> String? {
+        await repoIdentity(at: url.path)?.key
+    }
+
+    /// Clave del repo en `path` (como `repoKey(at:)`) y si la carpeta es un worktree enlazado, con
+    /// una sola llamada a git. `nil` si no es un repo o git falla. Ejecuta git fuera del pool
+    /// cooperativo.
+    public static func repoIdentity(at path: String) async -> (key: String, isLinkedWorktree: Bool)? {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .utility).async {
-                let path = url.path
-                guard case .ok(let out) = runGit(["-C", path, "rev-parse", "--git-dir", "--git-common-dir"]) else {
+                guard case .ok(let out) = runGit(["-C", path, "rev-parse", "--git-dir", "--git-common-dir"]),
+                      let key = commonDir(revParseOutput: out, in: path) else {
                     continuation.resume(returning: nil)
                     return
                 }
-                continuation.resume(returning: commonDir(revParseOutput: out, in: path))
+                continuation.resume(returning: (key, isLinkedWorktree(revParseOutput: out, in: path)))
             }
         }
     }
