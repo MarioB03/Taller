@@ -14,6 +14,8 @@ final class WindowState {
     @ObservationIgnored let changes = ChangesModel()
     /// Buscador de ⌘N abierto.
     var newSessionOpen = false
+    /// Hoja de atajos (⌘/) abierta.
+    var shortcutsOpen = false
     /// Estadísticas (⌘⇧U) en lugar de las terminales. Siguen vivas debajo, sin teclado.
     var statsOpen = false
 

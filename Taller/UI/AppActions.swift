@@ -20,6 +20,7 @@ struct AppActions {
     func dismissOverlays() {
         window.paletteOpen = false
         window.newSessionOpen = false
+        window.shortcutsOpen = false
     }
 
     func select(_ id: UUID) {
@@ -110,6 +111,7 @@ struct AppActions {
     /// muestra y lo abre en la siguiente vuelta del bucle, cuando ya es la ventana clave.
     func newSession() {
         window.paletteOpen = false
+        window.shortcutsOpen = false
         window.findOpen = false
         showWindowIfHidden()
         // En la siguiente vuelta: con la ventana ya clave y ⌘K (y su monitor de teclado) cerrado.
@@ -172,6 +174,25 @@ struct AppActions {
         if window.paletteOpen {
             window.findOpen = false
             window.newSessionOpen = false
+            window.shortcutsOpen = false
+        }
+    }
+
+    /// ⌘/: abre o cierra la hoja de atajos. Con la ventana cerrada, la muestra y la abre en la
+    /// siguiente vuelta del bucle, cuando ya es la ventana clave.
+    func toggleShortcuts() {
+        if showWindowIfHidden() {
+            let window = window
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { window.shortcutsOpen = true }
+            }
+            return
+        }
+        window.shortcutsOpen.toggle()
+        if window.shortcutsOpen {
+            window.paletteOpen = false
+            window.newSessionOpen = false
+            window.findOpen = false
         }
     }
 
@@ -194,9 +215,8 @@ struct AppActions {
             hasKeyWindow: key != nil
         ) {
         case .closeSession:
-            if window.paletteOpen || window.newSessionOpen {
-                window.paletteOpen = false
-                window.newSessionOpen = false
+            if window.paletteOpen || window.newSessionOpen || window.shortcutsOpen {
+                dismissOverlays()
                 return
             }
             guard let id = focusedID else { return }

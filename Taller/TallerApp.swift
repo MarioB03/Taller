@@ -103,6 +103,12 @@ private struct TallerCommands: Commands {
             Divider()
         }
 
+        // Menú Ayuda, además de lo que ponga el sistema.
+        CommandGroup(after: .help) {
+            Button("Atajos de teclado", action: actions.toggleShortcuts)
+                .keyboardShortcut("/")
+        }
+
         CommandMenu("Sesión") {
             Button("Ir a sesión…", action: actions.togglePalette)
                 .keyboardShortcut("k")

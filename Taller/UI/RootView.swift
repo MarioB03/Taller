@@ -107,6 +107,8 @@ struct RootView: View {
                 CommandPalette(model: model, actions: actions)
             } else if window.newSessionOpen {
                 NewSessionPalette(model: model, actions: actions)
+            } else if window.shortcutsOpen {
+                ShortcutsSheet(actions: actions)
             }
         }
         .ignoresSafeArea(.container, edges: .top)

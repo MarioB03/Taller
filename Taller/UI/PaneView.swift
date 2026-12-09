@@ -196,7 +196,7 @@ struct PaneArea: View {
         let rect = terminalRect(in: pane.map { Self.areas($0.content, session).main } ?? hiddenArea, session: session)
         // Con ⌘K o ⌘F abiertos el teclado es de su campo de texto, no de la terminal; con la
         // shell auxiliar activa, es de ella.
-        let isFocused = pane?.isFocused == true && !window.paletteOpen && !window.newSessionOpen
+        let isFocused = pane?.isFocused == true && !window.paletteOpen && !window.newSessionOpen && !window.shortcutsOpen
             && !window.statsOpen
             && !(window.findOpen && window.findFieldFocused)
             && !(session.auxVisible && session.auxFocused)
@@ -234,7 +234,7 @@ struct PaneArea: View {
                           width: max(0, auxArea.width - i.leading - i.trailing),
                           height: max(0, auxArea.maxY - i.bottom - top))
         }()
-        let isFocused = isVisible && pane?.isFocused == true && session.auxFocused && !window.paletteOpen && !window.newSessionOpen
+        let isFocused = isVisible && pane?.isFocused == true && session.auxFocused && !window.paletteOpen && !window.newSessionOpen && !window.shortcutsOpen
             && !window.statsOpen
             && !(window.findOpen && window.findFieldFocused)
         TerminalHostView(
@@ -370,18 +370,89 @@ struct PaneArea: View {
         }
     }
 
+    /// Hasta 6 carpetas recientes que siguen existiendo en disco.
+    private var recentFolders: [String] {
+        let fm = FileManager.default
+        return model.recentPaths.filter { path in
+            var isDirectory: ObjCBool = false
+            return fm.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
+        }.prefix(6).map { $0 }
+    }
+
     private var emptyState: some View {
-        VStack(spacing: 14) {
+        let recents = recentFolders
+        return VStack(spacing: 14) {
             Text("Ninguna sesión abierta")
                 .font(Theme.chrome(15, .semibold))
             Text("Elige la carpeta de un repositorio para abrir Claude Code en ella.")
                 .font(Theme.chrome(13))
                 .foregroundStyle(Theme.secondaryText)
-            Button("Nueva sesión", action: actions.newSession)
-                .controlSize(.large)
+            if !recents.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Recientes")
+                        .font(Theme.chrome(12))
+                        .foregroundStyle(Theme.tertiaryText)
+                        .padding(.horizontal, 8)
+                        .padding(.bottom, 4)
+                    ForEach(recents, id: \.self) { path in
+                        RecentFolderRow(path: path) {
+                            actions.openProject(URL(fileURLWithPath: path, isDirectory: true))
+                        }
+                    }
+                }
+                .frame(width: 380)
+            }
+            Button(action: actions.newSession) {
+                HStack(spacing: 8) {
+                    Text("Nueva sesión…")
+                    Text("⌘N")
+                        .font(Theme.mono(11))
+                        .foregroundStyle(Theme.secondaryText)
+                }
+            }
+            .controlSize(.large)
+            Button(action: actions.toggleShortcuts) {
+                Text("Ver atajos ⌘/")
+                    .font(Theme.chrome(12))
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            .buttonStyle(.plain)
         }
         .multilineTextAlignment(.center)
         .padding(24)
+    }
+}
+
+/// Fila plana de una carpeta reciente en la pantalla vacía.
+private struct RecentFolderRow: View {
+    let path: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        let name = (path as NSString).lastPathComponent
+        Button(action: action) {
+            HStack(spacing: 10) {
+                RepoAvatarView(name: name, size: 22)
+                Text(name)
+                    .font(Theme.chrome(13, .medium))
+                    .foregroundStyle(Theme.text)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Text((path as NSString).abbreviatingWithTildeInPath)
+                    .font(Theme.mono(11))
+                    .foregroundStyle(Theme.tertiaryText)
+                    .lineLimit(1)
+                    .truncationMode(.head)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(hovering ? Theme.hoverFill : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityLabel("Abrir \(name)")
     }
 }
 

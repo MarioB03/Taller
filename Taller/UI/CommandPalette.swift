@@ -23,6 +23,7 @@ struct CommandPalette: View {
         case worktree
         case resume
         case stats
+        case shortcuts
         case prompt(text: String, title: String?)
 
         var id: String {
@@ -33,6 +34,7 @@ struct CommandPalette: View {
             case .worktree: "worktree"
             case .resume: "retomar"
             case .stats: "estadisticas"
+            case .shortcuts: "atajos"
             case .prompt(let text, _): "prompt-" + text
             }
         }
@@ -88,11 +90,15 @@ struct CommandPalette: View {
             result.append(.resume)
         }
         if PaletteSearch.matches(query, fields: [Self.statsTitle, "uso", "tokens"]) { result.append(.stats) }
+        if PaletteSearch.matches(query, fields: [Self.shortcutsTitle, "atajos", "teclado", "shortcuts"]) {
+            result.append(.shortcuts)
+        }
         return result
     }
 
     private static let resumeTitle = "Retomar conversación…"
     private static let statsTitle = "Estadísticas"
+    private static let shortcutsTitle = "Atajos de teclado"
 
     private var entries: [Entry] { sessionEntries + actionEntries + promptEntries }
 
@@ -277,6 +283,8 @@ struct CommandPalette: View {
             actionRow(Self.resumeTitle, shortcut: "⌘⇧R")
         case .stats:
             actionRow(Self.statsTitle, shortcut: "⌘⇧U")
+        case .shortcuts:
+            actionRow(Self.shortcutsTitle, shortcut: "⌘/")
         case .prompt(let text, let title):
             Image(systemName: "arrow.turn.down.left")
                 .font(.system(size: 11, weight: .semibold))
@@ -345,6 +353,9 @@ struct CommandPalette: View {
         case .stats:
             close()
             actions.showStats()
+        case .shortcuts:
+            close()
+            actions.toggleShortcuts()
         case .prompt(let text, _): actions.sendPrompt(text)
         }
     }
