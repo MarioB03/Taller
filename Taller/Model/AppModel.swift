@@ -199,10 +199,11 @@ final class AppModel {
         sidebarOrderChanged()
     }
 
-    /// Al terminar de resolver las claves del arranque: deja de esperar y, una sola vez, pasa a
-    /// proyecto los fijados y colores que antes eran de sesión (spec §3–§4).
-    func finishStartupProjectKeys() {
-        projectKeysPending = false
+    /// Una sola vez, pasa a proyecto los fijados y colores que antes eran de sesión (spec §3–§4).
+    /// Se llama cuando git ha contestado por todas las sesiones del arranque (clave de repo, o de
+    /// ruta si no es repo o falla), no al vencer el límite: con una clave de ruta provisional el
+    /// fijado o el color quedarían en una clave huérfana al llegar la de repo.
+    private func migrateProjectsIfNeeded() {
         let defaults = UserDefaults.standard
         guard !defaults.bool(forKey: Self.projectsMigratedKey) else { return }
         let records = registry.records
@@ -302,10 +303,12 @@ final class AppModel {
         unkeyed.forEach { $0.awaitingProjectKey = true }
         sessions.filter { $0.record.projectKey != nil }.forEach { refreshRepoKey($0.id) }
         if unkeyed.isEmpty {
-            finishStartupProjectKeys()
+            migrateProjectsIfNeeded()
         } else {
             projectKeysPending = true
-            resolveProjectKeys(unkeyed.map(\.id)) { [weak self] in self?.finishStartupProjectKeys() }
+            resolveProjectKeys(unkeyed.map(\.id),
+                               settled: { [weak self] in self?.projectKeysPending = false },
+                               resolved: { [weak self] in self?.migrateProjectsIfNeeded() })
         }
         notifier.onOpenSession = { [weak self] id in
             AppDelegate.showMainWindow()

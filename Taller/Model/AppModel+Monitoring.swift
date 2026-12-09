@@ -80,8 +80,11 @@ extension AppModel {
     /// Resuelve a la vez la clave de proyecto de las sesiones `ids` (en espera de ella) con
     /// `GitInspector.repoIdentity`. Las que no llegan en `projectKeyLimit` se colocan por ruta y
     /// se recolocan cuando llegue la respuesta. `settled` se llama al llegar todas o al vencer el
-    /// límite, lo que pase antes (puede llamarse dos veces: debe ser idempotente).
-    func resolveProjectKeys(_ ids: [UUID], settled: (@MainActor () -> Void)? = nil) {
+    /// límite, lo que pase antes (puede llamarse dos veces: debe ser idempotente). `resolved` se
+    /// llama una vez, cuando git ha contestado por todas (clave real o fallo), aunque tarde más
+    /// que el límite.
+    func resolveProjectKeys(_ ids: [UUID], settled: (@MainActor () -> Void)? = nil,
+                            resolved: (@MainActor () -> Void)? = nil) {
         let targets = ids.compactMap { id in session(id).map { (id: id, path: $0.record.path) } }
         Task { [weak self] in
             try? await Task.sleep(for: AppModel.projectKeyLimit)
@@ -107,6 +110,7 @@ extension AppModel {
                 }
             }
             settled?()
+            resolved?()
         }
     }
 
