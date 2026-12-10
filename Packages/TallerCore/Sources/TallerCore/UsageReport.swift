@@ -39,11 +39,14 @@ public enum StatsPeriod: String, CaseIterable, Identifiable, Sendable {
 public struct NamedCount: Equatable, Sendable, Identifiable {
     public var name: String
     public var value: Int
-    public var id: String { name }
+    /// La fila que suma el resto («Otros»): no puede compartir id con un proyecto que se llame igual.
+    public var isOthers = false
+    public var id: String { isOthers ? "\u{0}otros" : name }
 
-    public init(name: String, value: Int) {
+    public init(name: String, value: Int, isOthers: Bool = false) {
         self.name = name
         self.value = value
+        self.isOthers = isOthers
     }
 }
 
@@ -174,15 +177,32 @@ public struct UsageReport: Equatable, Sendable {
 
     // MARK: Cálculo
 
-    public init(data: UsageData, period: StatsPeriod, now: Date = Date(), calendar: Calendar = .current) {
+    /// Lo que no depende del periodo (heatmap del año y prompts por hora): se calcula una vez
+    /// por versión de los datos y día, no al cambiar de periodo.
+    public struct Activity: Equatable, Sendable {
+        public var year: YearActivity
+        public var hours: HourActivity
+
+        public init(data: UsageData, now: Date = Date(), calendar: Calendar = .current) {
+            year = UsageReport.yearActivity(data, now: now, calendar: calendar)
+            hours = UsageReport.hourActivity(data, now: now, calendar: calendar)
+        }
+    }
+
+    public init(data: UsageData, period: StatsPeriod, now: Date = Date(), calendar: Calendar = .current,
+                activity: Activity? = nil) {
         let bars = Self.barStarts(period: period, now: now, calendar: calendar)
         let start = bars.first ?? calendar.startOfDay(for: now)
         let range = DateInterval(start: start, end: max(start, now))
         self.period = period
         self.range = range
-        self.year = Self.yearActivity(data, now: now, calendar: calendar)
-        self.hours = Self.hourActivity(data, now: now, calendar: calendar)
-        self.block = Self.currentBlock(data.messages.values.map { ($0.time, $0.usage) }, now: now, calendar: calendar)
+        let activity = activity ?? Activity(data: data, now: now, calendar: calendar)
+        self.year = activity.year
+        self.hours = activity.hours
+        let blockSince = now.addingTimeInterval(-3 * UsageBlock.length)
+        self.block = Self.currentBlock(
+            data.messages.values.compactMap { $0.time >= blockSince ? ($0.time, $0.usage) : nil },
+            now: now, calendar: calendar)
 
         let previous = Self.previousRange(period: period, range: range, calendar: calendar)
         var buckets = Array(repeating: TokenUsage(), count: bars.count)
@@ -237,12 +257,18 @@ public struct UsageReport: Equatable, Sendable {
         (workingTime, turns) = Self.workingTime(data, in: range)
     }
 
-    /// Inicio de cada barra: 24 horas de hoy, 7 o 30 días hasta hoy, o 12 meses hasta este.
+    /// Inicio de cada barra: las horas de hoy (23 o 25 el día del cambio de hora), 7 o 30 días
+    /// hasta hoy, o 12 meses hasta este.
     static func barStarts(period: StatsPeriod, now: Date, calendar: Calendar) -> [Date] {
         let today = calendar.startOfDay(for: now)
         switch period {
         case .today:
-            return (0..<24).compactMap { calendar.date(byAdding: .hour, value: $0, to: today) }
+            // Hora a hora sobre el tiempo real: sumar horas a medianoche no salta la que no existe
+            // ni repite la que se repite, y las etiquetas saldrían corridas.
+            let day = calendar.dateInterval(of: .day, for: now) ?? DateInterval(start: today, duration: 86_400)
+            return stride(from: day.start.timeIntervalSinceReferenceDate,
+                          to: day.end.timeIntervalSinceReferenceDate, by: 3600)
+                .map { Date(timeIntervalSinceReferenceDate: $0) }
         case .week, .month:
             let n = period == .week ? 7 : 30
             return (0..<n).compactMap { calendar.date(byAdding: .day, value: $0 - (n - 1), to: today) }
@@ -285,7 +311,8 @@ public struct UsageReport: Equatable, Sendable {
         guard sorted.count > count else { return sorted }
         var result = Array(sorted.prefix(count))
         if let others {
-            result.append(NamedCount(name: others, value: sorted.dropFirst(count).reduce(0) { $0 + $1.value }))
+            result.append(NamedCount(name: others, value: sorted.dropFirst(count).reduce(0) { $0 + $1.value },
+                                     isOthers: true))
         }
         return result
     }
@@ -306,8 +333,14 @@ public struct UsageReport: Equatable, Sendable {
     /// de ese turno (antes del siguiente prompt de la conversación), sin cruzar huecos de más de
     /// `turnIdleGap`. Los mensajes de subagentes cuentan (llevan el `sessionId` de la conversación).
     static func workingTime(_ data: UsageData, in range: DateInterval) -> (TimeInterval, Int) {
+        // Solo las conversaciones con algún prompt en el periodo: con «Hoy» son unas pocas de
+        // entre todas las de los transcripts.
+        var inRange: Set<String> = []
+        for p in data.prompts.values where p.time >= range.start && p.time <= range.end { inRange.insert(p.session) }
         var promptsBySession: [String: [Date]] = [:]
-        for p in data.prompts.values { promptsBySession[p.session, default: []].append(p.time) }
+        for p in data.prompts.values where inRange.contains(p.session) {
+            promptsBySession[p.session, default: []].append(p.time)
+        }
         var repliesBySession: [String: [Date]] = [:]
         for m in data.messages.values where promptsBySession[m.session] != nil {
             repliesBySession[m.session, default: []].append(m.time)

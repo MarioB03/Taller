@@ -22,8 +22,13 @@ public enum StatsText {
         return "\(hours) h \(rest) min"
     }
 
-    /// `+12 %`, `−8 %`, `0 %`.
+    /// `+12 %`, `−8 %`, `0 %`. Desde +1000 % (que ya no se lee bien), el múltiplo: `×25`.
     public static func change(_ value: Double) -> String {
+        guard value.isFinite else { return "—" }
+        if value >= 10 {
+            let times = (value + 1).rounded()
+            return times < 1_000_000 ? "×\(Int(times).formatted(.number.locale(Locale(identifier: "es_ES"))))" : "×1M+"
+        }
         let percent = Int((value * 100).rounded())
         if percent > 0 { return "+\(percent) %" }
         if percent < 0 { return "−\(-percent) %" }

@@ -103,20 +103,23 @@ public struct UsageStatsScanner: Sendable {
     /// ha leído), es decir, si merece la pena volver a guardar la caché.
     @discardableResult
     public mutating func update() -> Bool {
-        let before = (data, offsets, seenSizes, fileIDs)
+        // Sin copiar y comparar todo lo leído: solo cambia algo si un fichero es nuevo, se
+        // sustituyó o creció, y eso lo sabe `read`.
+        var changed = false
         let keys: [URLResourceKey] = [.isRegularFileKey]
         guard let enumerator = FileManager.default.enumerator(
             at: root, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]) else { return false }
         for case let url as URL in enumerator where url.pathExtension == "jsonl" {
             guard (try? url.resourceValues(forKeys: Set(keys)))?.isRegularFile == true else { continue }
-            read(url)
+            if read(url) { changed = true }
         }
-        return data != before.0 || offsets != before.1 || seenSizes != before.2 || fileIDs != before.3
+        return changed
     }
 
-    private mutating func read(_ url: URL) {
+    /// Devuelve `true` si ha cambiado algo de lo guardado para este fichero.
+    private mutating func read(_ url: URL) -> Bool {
         let path = url.path
-        guard let handle = FileHandle(forReadingAtPath: path) else { return }
+        guard let handle = FileHandle(forReadingAtPath: path) else { return false }
         defer { try? handle.close() }
         let size = (try? handle.seekToEnd()) ?? 0
         var offset = offsets[path] ?? 0
@@ -128,8 +131,12 @@ public struct UsageStatsScanner: Sendable {
             offset = 0
             seen = 0
         }
-        if let fileID { fileIDs[path] = fileID }
-        guard size > seen else { return }
+        var changed = false
+        if let fileID, fileIDs[path] != fileID {
+            fileIDs[path] = fileID
+            changed = true
+        }
+        guard size > seen else { return changed }
         let fallbackSession = url.deletingPathExtension().lastPathComponent
         let result = ChunkedLineReader.read(handle, from: offset, to: size, chunkSize: chunkSize,
                                             filter: Self.lineFilter) { line in
@@ -138,6 +145,7 @@ public struct UsageStatsScanner: Sendable {
         }
         offsets[path] = result.lineEnd
         seenSizes[path] = result.scannedEnd
+        return true
     }
 
     private mutating func apply(_ line: Line) {

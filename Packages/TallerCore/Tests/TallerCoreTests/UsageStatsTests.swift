@@ -174,13 +174,33 @@ import Testing
         #expect(UsageReport.bucket(of: hours(1), in: week, now: now) == nil)
     }
 
+    @Test("Hoy: una barra por hora real, también el día del cambio de hora")
+    func barrasDeHoyConCambioDeHora() {
+        var madrid = Calendar(identifier: .gregorian)
+        madrid.timeZone = TimeZone(identifier: "Europe/Madrid")!
+        func day(_ m: Int, _ d: Int) -> Date { madrid.date(from: DateComponents(year: 2026, month: m, day: d, hour: 12))! }
+        #expect(UsageReport.barStarts(period: .today, now: day(6, 1), calendar: madrid).count == 24)
+        let spring = UsageReport.barStarts(period: .today, now: day(3, 29), calendar: madrid)
+        #expect(spring.count == 23)
+        #expect(spring.map { madrid.component(.hour, from: $0) }.contains(2) == false)
+        #expect(UsageReport.barStarts(period: .today, now: day(10, 25), calendar: madrid).count == 25)
+    }
+
+    @Test("«Otros» no comparte id con un proyecto que se llame igual")
+    func otrosConIdPropio() {
+        let values = Dictionary(uniqueKeysWithValues: (1...9).map { ("p\($0)", $0 * 10) } + [("Otros", 100)])
+        let top = UsageReport.top(values, 7, others: "Otros")
+        #expect(Set(top.map(\.id)).count == top.count)
+        #expect(top.last?.isOthers == true)
+    }
+
     @Test("Proyectos: los 7 primeros y el resto en «Otros»")
     func proyectosConOtros() {
         let values = Dictionary(uniqueKeysWithValues: (1...9).map { ("p\($0)", $0 * 10) })
         let top = UsageReport.top(values, 7, others: "Otros")
         #expect(top.count == 8)
         #expect(top.first == NamedCount(name: "p9", value: 90))
-        #expect(top.last == NamedCount(name: "Otros", value: 30))
+        #expect(top.last == NamedCount(name: "Otros", value: 30, isOthers: true))
     }
 
     @Test("Días laborables del periodo, al menos uno")

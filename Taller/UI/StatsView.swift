@@ -9,6 +9,8 @@ struct StatsPage: View {
     let stats: UsageStatsModel
     let app: AppModel
     let actions: AppActions
+    /// La ventana se ve (no está minimizada ni tapada del todo): sin ella no se refresca.
+    let isOnScreen: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -36,8 +38,9 @@ struct StatsPage: View {
         .onExitCommand(perform: actions.closeStats)
         // Otra sesión elegida por cualquier vía (⌘N, ⌘1…, menú, al retomar): se vuelve a ella.
         .onChange(of: app.selectedID) { actions.closeStats() }
-        .task {
-            // Mientras se ve; al cerrarla se cancela.
+        .task(id: isOnScreen) {
+            // Mientras se ve; al cerrarla, minimizar la ventana o taparla se cancela.
+            guard isOnScreen else { return }
             while !Task.isCancelled {
                 stats.refresh()
                 try? await Task.sleep(for: UsageStatsModel.refreshInterval)

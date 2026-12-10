@@ -46,7 +46,7 @@ struct RootView: View {
         // de su PTY. Mientras tanto no tienen el teclado (`PaneArea`).
         .overlay {
             if window.statsOpen {
-                StatsPage(stats: model.usageStats, app: model, actions: actions)
+                StatsPage(stats: model.usageStats, app: model, actions: actions, isOnScreen: window.isOnScreen)
             }
         }
     }

@@ -28,6 +28,14 @@ final class UsageStatsModel {
     @ObservationIgnored private var inFlight = false
     @ObservationIgnored private var pending = false
     @ObservationIgnored private var computeGeneration = 0
+    /// Sube cada vez que cambian los datos: con ella se sabe si `activity` sigue valiendo.
+    @ObservationIgnored private var dataVersion = 0
+    /// Heatmap y horas de la última versión de los datos y del día en que se calcularon.
+    @ObservationIgnored private var activity: (version: Int, day: Date, value: UsageReport.Activity)?
+    /// Última vez que se escribió la caché en disco (son varios MB): como mucho cada `cacheSaveInterval`.
+    @ObservationIgnored private var lastCacheSave: Date?
+    @ObservationIgnored private var unsavedCache = false
+    static let cacheSaveInterval: TimeInterval = 5 * 60
 
     init(cacheURL: URL?) {
         self.cacheURL = cacheURL
@@ -47,19 +55,31 @@ final class UsageStatsModel {
             }
             let current = scanner
             let cacheURL = cacheURL
-            let updated = await Task.detached(priority: .utility) {
+            let dueToSave = lastCacheSave.map { Date().timeIntervalSince($0) >= Self.cacheSaveInterval } ?? true
+            let carried = unsavedCache
+            let (updated, changed, saved) = await Task.detached(priority: .utility) {
                 var s = current
-                if s.update(), let cacheURL {
+                let changed = s.update()
+                var saved = false
+                if changed || carried, dueToSave, let cacheURL {
                     do {
                         try s.saveCache(to: cacheURL)
+                        saved = true
                     } catch {
                         AppLog.error("No se pudo guardar la caché de estadísticas: \(error.localizedDescription)",
                                      category: "Estadísticas")
                     }
                 }
-                return s
+                return (s, changed, saved)
             }.value
             scanner = updated
+            if changed { dataVersion += 1 }
+            if saved {
+                lastCacheSave = Date()
+                unsavedCache = false
+            } else if changed {
+                unsavedCache = true
+            }
             hasData = true
             updatedAt = Date()
             recompute()
@@ -80,6 +100,7 @@ final class UsageStatsModel {
         }.value
         guard let loaded else { return }
         scanner = loaded
+        dataVersion += 1
         hasData = true
         recompute()
     }
@@ -92,10 +113,15 @@ final class UsageStatsModel {
         let generation = computeGeneration
         let data = scanner.data
         let period = period
+        let version = dataVersion
+        let today = Calendar.current.startOfDay(for: Date())
+        let cached = activity.flatMap { $0.version == version && $0.day == today ? $0.value : nil }
         Task {
-            let result = await Task.detached(priority: .userInitiated) {
-                UsageReport(data: data, period: period)
+            let (result, computed) = await Task.detached(priority: .userInitiated) {
+                let activity = cached ?? UsageReport.Activity(data: data)
+                return (UsageReport(data: data, period: period, activity: activity), activity)
             }.value
+            if cached == nil, version == dataVersion { activity = (version, today, computed) }
             guard generation == computeGeneration else { return }
             if report != result { report = result }
         }

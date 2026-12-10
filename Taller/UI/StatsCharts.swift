@@ -20,8 +20,31 @@ private struct HeatCell: View {
     private var shape: some View {
         RoundedRectangle(cornerRadius: 2, style: .continuous)
             .fill(Theme.heatScale[level])
-            .help(tip)
+            // Sin `.help` por celda: son más de 500 y cada una pone su propio tooltip. La cifra
+            // sale en la tarjeta al pasar el ratón (`HoverIndex`).
             .accessibilityLabel(tip)
+    }
+}
+
+/// Índice de la celda bajo el ratón en una fila de `count` celdas iguales: un solo seguimiento
+/// por fila en vez de uno por celda.
+private struct HoverIndex: ViewModifier {
+    let count: Int
+    let hover: (Int?) -> Void
+    @State private var width: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let point):
+                    guard width > 0, count > 0 else { return }
+                    hover(min(count - 1, max(0, Int(point.x / width * CGFloat(count)))))
+                case .ended:
+                    hover(nil)
+                }
+            }
     }
 }
 
@@ -30,6 +53,7 @@ private struct HeatCell: View {
 struct YearCard: View {
     let year: YearActivity
     private static let gap: CGFloat = 3
+    @State private var hovered: String?
 
     var body: some View {
         StatsCard(title: "Último año", subtitle: "tokens nuevos por día · pasa el ratón por un día para ver la cifra") {
@@ -53,10 +77,20 @@ struct YearCard: View {
                                         cell(year.cells[week * 7 + day])
                                     }
                                 }
+                                .modifier(HoverIndex(count: YearActivity.weeks) { week in
+                                    hovered = week.flatMap { year.cells[$0 * 7 + day] }.map(Self.tip)
+                                })
                             }
                         }
                     }
-                    HeatLegend()
+                    HStack {
+                        Text(hovered ?? "")
+                            .font(Theme.chrome(12))
+                            .foregroundStyle(Theme.secondaryText)
+                            .lineLimit(1)
+                        Spacer(minLength: 8)
+                        HeatLegend()
+                    }
                 }
                 .frame(maxWidth: .infinity)
                 .layoutPriority(1)
@@ -97,11 +131,14 @@ struct YearCard: View {
     @ViewBuilder
     private func cell(_ day: DayCount?) -> some View {
         if let day {
-            HeatCell(level: UsageReport.heatLevel(day.fresh, max: year.maxDay),
-                     tip: "\(StatsText.day(day.date)) · " + (day.fresh > 0 ? "\(StatsText.tokens(day.fresh)) tokens" : "sin uso"))
+            HeatCell(level: UsageReport.heatLevel(day.fresh, max: year.maxDay), tip: Self.tip(day))
         } else {
             Color.clear.aspectRatio(1, contentMode: .fit).frame(maxWidth: .infinity)
         }
+    }
+
+    private static func tip(_ day: DayCount) -> String {
+        "\(StatsText.day(day.date)) · " + (day.fresh > 0 ? "\(StatsText.tokens(day.fresh)) tokens" : "sin uso")
     }
 
     private var side: some View {
@@ -263,7 +300,9 @@ struct BarsCard: View {
         let calendar = Calendar.current
         switch report.period {
         case .today:
-            return i % 3 == 0 ? "\(i)h" : nil
+            // La hora de reloj de la barra, no su índice: el día del cambio de hora no coinciden.
+            let hour = calendar.component(.hour, from: bar.start)
+            return hour % 3 == 0 ? "\(hour)h" : nil
         case .week:
             return String(StatsText.weekday((calendar.component(.weekday, from: bar.start) + 5) % 7).prefix(3))
         case .month:
@@ -276,9 +315,10 @@ struct BarsCard: View {
     private var selectedTip: String? {
         guard let key = selected, let bar = bar(key) else { return nil }
         let calendar = Calendar.current
+        let nextHour = calendar.component(.hour, from: bar.start.addingTimeInterval(3600))
         let when: String = switch report.period {
         case .today:
-            "\(calendar.component(.hour, from: bar.start)):00–\(calendar.component(.hour, from: bar.start) + 1):00"
+            "\(calendar.component(.hour, from: bar.start)):00–\(nextHour == 0 ? 24 : nextHour):00"
         case .week, .month:
             StatsText.day(bar.start)
         case .year:
@@ -294,6 +334,11 @@ struct BarsCard: View {
 struct HoursCard: View {
     let hours: HourActivity
     private static let rows = ["L", "M", "X", "J", "V", "S", "D"]
+    @State private var hovered: String?
+
+    private static func tip(weekday: Int, hour: Int, count n: Int) -> String {
+        "\(StatsText.weekday(weekday)) \(hour):00 · \(n == 1 ? "1 prompt" : "\(n) prompts")"
+    }
 
     var body: some View {
         StatsCard(title: "Cuándo trabajas") {
@@ -302,6 +347,7 @@ struct HoursCard: View {
                     .font(Theme.chrome(12))
                     .foregroundStyle(Theme.tertiaryText)
                     .padding(.top, -10)
+                let maxCell = hours.maxCell
                 VStack(spacing: 3) {
                     ForEach(0..<7, id: \.self) { d in
                         HStack(spacing: 6) {
@@ -313,11 +359,13 @@ struct HoursCard: View {
                             HStack(spacing: 2) {
                                 ForEach(0..<24, id: \.self) { h in
                                     let n = hours.counts[d][h]
-                                    HeatCell(level: UsageReport.heatLevel(n, max: hours.maxCell),
-                                             tip: "\(StatsText.weekday(d)) \(h):00 · \(n == 1 ? "1 prompt" : "\(n) prompts")",
-                                             height: 11)
+                                    HeatCell(level: UsageReport.heatLevel(n, max: maxCell),
+                                             tip: Self.tip(weekday: d, hour: h, count: n), height: 11)
                                 }
                             }
+                            .modifier(HoverIndex(count: 24) { h in
+                                hovered = h.map { Self.tip(weekday: d, hour: $0, count: hours.counts[d][$0]) }
+                            })
                         }
                     }
                     HStack {
@@ -329,7 +377,9 @@ struct HoursCard: View {
                     .padding(.top, 4)
                     .accessibilityHidden(true)
                 }
-                summary
+                Group {
+                    if let hovered { Text(hovered) } else { summary }
+                }
                     .font(Theme.chrome(12))
                     .foregroundStyle(Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)

@@ -26,6 +26,8 @@ import Testing
         #expect(StatsText.change(0.124) == "+12 %")
         #expect(StatsText.change(-0.08) == "−8 %")
         #expect(StatsText.change(0.001) == "0 %")
+        #expect(StatsText.change(24) == "×25")
+        #expect(StatsText.change(.infinity) == "—")
         #expect(StatsText.percent(0.956) == "96 %")
     }
 
