@@ -19,6 +19,8 @@ struct SidebarView: View {
     /// Tarea que limpia el arrastre en curso (`window.draggingSession`/`draggingProject`) al
     /// soltar el botón; se cancela al empezar otro arrastre.
     @State private var dragReset: Task<Void, Never>?
+    /// El resaltado de la sesión seleccionada se desliza por aquí de una fila a otra.
+    @Namespace private var selection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private struct DropHover: Equatable {
@@ -36,7 +38,19 @@ struct SidebarView: View {
 
     private var window: WindowState { actions.window }
 
-    private var moveAnimation: Animation? { reduceMotion ? nil : .easeInOut(duration: 0.2) }
+    private var moveAnimation: Animation? { reduceMotion ? nil : Theme.Motion.list }
+
+    /// Lo que cambia el orden o el número de filas: al cambiar, entran, salen y se recolocan animadas.
+    private struct LayoutKey: Equatable {
+        let attention: [UUID]
+        let sections: [ProjectSection]
+    }
+
+    /// Fila que entra bajando un poco y sale con un fundido.
+    private static let rowTransition = AnyTransition.asymmetric(
+        insertion: .opacity.combined(with: .offset(y: -6)),
+        removal: .opacity
+    )
 
     var body: some View {
         VStack(spacing: 0) {
@@ -49,14 +63,15 @@ struct SidebarView: View {
                 .padding(.bottom, 14)
 
             ScrollView {
+                let snap = model.sidebarSnapshot
+                // Mientras se resuelven las claves de proyecto del arranque no se pintan los
+                // proyectos: así ninguna sesión cambia de sección ante el usuario (spec §1).
+                let sections = model.projectKeysPending ? [] : snap.sections
                 VStack(alignment: .leading, spacing: 16) {
-                    let snap = model.sidebarSnapshot
                     if !snap.attention.isEmpty {
                         attentionGroup(snap.attention, snap: snap)
+                            .transition(Self.rowTransition)
                     }
-                    // Mientras se resuelven las claves de proyecto del arranque no se pintan los
-                    // proyectos: así ninguna sesión cambia de sección ante el usuario (spec §1).
-                    let sections = model.projectKeysPending ? [] : snap.sections
                     if !sections.isEmpty {
                         VStack(alignment: .leading, spacing: Self.projectSpacing) {
                             ForEach(Array(sections.enumerated()), id: \.element.key) { i, section in
@@ -73,6 +88,9 @@ struct SidebarView: View {
                 .padding(.horizontal, 8)
                 .padding(.top, 4)
                 .padding(.bottom, 12)
+                .motion(Theme.Motion.list, value: LayoutKey(attention: snap.attention.map(\.id), sections: sections))
+                .motion(Theme.Motion.list, value: model.selectedID)
+                .motion(Theme.Motion.list, value: model.secondary?.id)
             }
             .scrollIndicators(.never)
 
@@ -119,6 +137,7 @@ struct SidebarView: View {
                 Text("\(items.count)")
                     .font(Theme.chrome(11, .semibold))
                     .monospacedDigit()
+                    .contentTransition(.numericText(value: Double(items.count)))
                     .foregroundStyle(Theme.mutedText)
             }
             .padding(.horizontal, 8)
@@ -132,6 +151,7 @@ struct SidebarView: View {
                     draggableRow(sessionRow(session, snap: snap, marker: nil,
                                             projectName: model.projectName(for: session.id), showsProject: true),
                                  session: session)
+                    .transition(Self.rowTransition)
                 }
             }
             .padding(.leading, 6)
@@ -163,6 +183,7 @@ struct SidebarView: View {
                                           moveUp: up.map { target in { move(session.id, onto: target) } },
                                           moveDown: down.map { target in { move(session.id, onto: target) } }),
                                session: session)
+                .transition(Self.rowTransition)
             }
         }
         .opacity(window.draggingProject == section.key ? 0.4 : 1)
@@ -196,6 +217,7 @@ struct SidebarView: View {
             isDragged: window.draggingSession == session.id,
             moveUp: moveUp,
             moveDown: moveDown,
+            selectionNamespace: selection,
             actions: actions
         )
     }

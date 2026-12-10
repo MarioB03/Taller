@@ -49,9 +49,7 @@ extension NewSessionPalette {
             .overlay(alignment: .top) { Rectangle().fill(Theme.paletteDivider).frame(height: 1) }
         }
         .frame(width: 560)
-        .background(Theme.paletteBackground, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.paletteBorder))
-        .shadow(color: .black.opacity(0.4), radius: 24, y: 12)
+        .floatingCard()
     }
 
     /// Claude Code o Terminal, siempre a la vista. No coge el foco: el teclado sigue en el

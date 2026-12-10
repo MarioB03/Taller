@@ -25,6 +25,8 @@ struct SessionRow: View {
     /// Subir o bajar la fila un puesto en su proyecto sin arrastrar; `nil` si no puede.
     var moveUp: (() -> Void)? = nil
     var moveDown: (() -> Void)? = nil
+    /// Espacio de la barra lateral donde el resaltado de la selección se desliza de una fila a otra.
+    var selectionNamespace: Namespace.ID? = nil
     let actions: AppActions
 
     @State private var hovering = false
@@ -84,7 +86,30 @@ struct SessionRow: View {
                 permissionBar(permission)
             }
         }
-        .background(rowBackground, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .background { selectionBackground }
+        .motion(Theme.Motion.hover, value: hovering)
+    }
+
+    /// Fondo de la fila. El de la selección (y el del panel derecho) es una sola pieza que se
+    /// desliza de la fila que lo deja a la que lo coge (`matchedGeometryEffect`).
+    @ViewBuilder
+    private var selectionBackground: some View {
+        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        if isSelected || isSecondary {
+            let fill = shape.fill(isSelected ? selectedTint : selectedTint.opacity(0.45))
+            if let selectionNamespace {
+                fill.matchedGeometryEffect(id: isSelected ? "selected" : "secondary", in: selectionNamespace)
+            } else {
+                fill
+            }
+        } else {
+            shape.fill(hovering ? Theme.hoverFill : .clear)
+        }
+    }
+
+    /// Selección teñida con el color del proyecto (el de su avatar), en vez del azul de siempre.
+    private var selectedTint: Color {
+        Theme.avatar(for: projectName, colorIndex: model.colorIndex(for: session.id)).foreground.opacity(0.17)
     }
 
     @ViewBuilder
@@ -186,6 +211,7 @@ struct SessionRow: View {
                         Text("\(gauge.percent) %")
                             .font(Theme.mono(11))
                             .foregroundStyle(Theme.context(gauge.level))
+                            .contentTransition(.numericText(value: Double(gauge.percent)))
                             .fixedSize()
                             .help("Contexto al \(gauge.percent) %: \(gauge.level.advice)")
                     }
@@ -193,8 +219,10 @@ struct SessionRow: View {
                 if let gauge = session.contextGauge {
                     ContextBar(gauge: gauge)
                         .padding(.top, 3)
+                        .transition(.opacity)
                 }
             }
+            .motion(Theme.Motion.grow, value: session.contextGauge?.percent)
         }
         .padding(.trailing, Self.trailingPadding)
         .padding(.vertical, 6)
@@ -288,12 +316,6 @@ struct SessionRow: View {
     }
 
     /// Seleccionada: el acento. Panel derecho: el mismo, más tenue. Si no, el de pasar el ratón.
-    private var rowBackground: Color {
-        if isSelected { return Theme.sidebarSelectedRow }
-        if isSecondary { return Theme.secondarySelectedRow }
-        return hovering ? Theme.hoverFill : .clear
-    }
-
     private func accessibilityText(detail: String) -> String {
         var parts = [rowTitle, "proyecto \(projectName)"]
         if let git = session.git {
@@ -320,33 +342,94 @@ private struct StatusIndicator: View {
     let kind: SessionKind
     let size: CGFloat
 
+    /// Veces que la sesión ha terminado con la fila a la vista: cada una hace botar el ✓. No
+    /// bota al abrir la app, solo al pasar a terminada.
+    @State private var finished = 0
+
+    /// Qué se dibuja, sin los datos que lleva cada estado: el cambio de uno a otro es lo que se anima.
+    private enum Phase: Equatable { case terminal, working, waiting, idle, off }
+
+    private var phase: Phase {
+        if kind == .terminal { return .terminal }
+        switch status {
+        case .working: return .working
+        case .waiting: return .waiting
+        case .idle: return .idle
+        case .notStarted, .claudeExited: return .off
+        }
+    }
+
+    /// Un estado cede el sitio al siguiente encogiéndose mientras este crece.
+    private static let swap = AnyTransition.scale(scale: 0.4).combined(with: .opacity)
+
     var body: some View {
-        Group {
-            if kind == .terminal {
+        ZStack {
+            switch phase {
+            case .terminal:
                 Image(systemName: "terminal")
                     .font(.system(size: size - 1))
                     .foregroundStyle(Theme.mutedText)
-            } else {
-                switch status {
-                case .working:
-                    WorkingRing(size: size)
-                case .waiting:
-                    Circle()
-                        .fill(Theme.attentionTitle)
-                        .frame(width: size * 0.6, height: size * 0.6)
-                case .idle:
-                    Image(systemName: "checkmark")
-                        .font(.system(size: size - 2, weight: .semibold))
-                        .foregroundStyle(Theme.added.opacity(0.7))
-                case .notStarted, .claudeExited:
-                    Circle()
-                        .strokeBorder(Theme.mutedText, lineWidth: 1.2)
-                        .frame(width: size - 2, height: size - 2)
-                }
+            case .working:
+                WorkingRing(size: size)
+                    .transition(Self.swap)
+            case .waiting:
+                WaitingDot(size: size * 0.6)
+                    .transition(Self.swap)
+            case .idle:
+                Image(systemName: "checkmark")
+                    .font(.system(size: size - 2, weight: .semibold))
+                    .foregroundStyle(Theme.added.opacity(0.7))
+                    .symbolEffect(.bounce, value: finished)
+                    .transition(Self.swap)
+            case .off:
+                Circle()
+                    .strokeBorder(Theme.mutedText, lineWidth: 1.2)
+                    .frame(width: size - 2, height: size - 2)
+                    .transition(Self.swap)
             }
         }
         .frame(width: size, height: size)
+        .motion(Theme.Motion.pop, value: phase)
+        .onChange(of: phase) { _, new in
+            if new == .idle { finished += 1 }
+        }
         .accessibilityHidden(true)
+    }
+}
+
+/// Punto naranja de "espera": respira (crece y se aclara despacio) para llamar la atención sin
+/// distraer. Como el anillo de trabajando, a pocos fotogramas y quieto con *Reducir movimiento*
+/// o con la ventana oculta.
+private struct WaitingDot: View {
+    let size: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.windowIsOnScreen) private var windowIsOnScreen
+
+    /// Segundos que dura una respiración.
+    private static let period: Double = 1.8
+
+    var body: some View {
+        if reduceMotion || !windowIsOnScreen {
+            dot(phase: 0)
+        } else {
+            TimelineView(.animation(minimumInterval: 1.0 / 20)) { context in
+                let t = context.date.timeIntervalSinceReferenceDate / Self.period
+                dot(phase: (1 - cos(t * 2 * .pi)) / 2)
+            }
+        }
+    }
+
+    /// `phase` de 0 (reposo) a 1 (lleno): el halo se abre y se desvanece alrededor del punto.
+    private func dot(phase: Double) -> some View {
+        Circle()
+            .fill(Theme.attentionTitle)
+            .frame(width: size, height: size)
+            .background {
+                Circle()
+                    .fill(Theme.attentionTitle.opacity(0.35 * (1 - phase)))
+                    .frame(width: size, height: size)
+                    .scaleEffect(1 + phase * 0.9)
+            }
     }
 }
 

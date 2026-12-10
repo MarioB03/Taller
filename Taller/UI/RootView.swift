@@ -47,15 +47,27 @@ struct RootView: View {
         .overlay {
             if window.statsOpen {
                 StatsPage(stats: model.usageStats, app: model, actions: actions, isOnScreen: window.isOnScreen)
+                    .transition(.opacity.combined(with: .scale(scale: 0.99)))
             }
         }
+        .motion(Theme.Motion.quick, value: window.statsOpen)
+    }
+
+    /// Qué capa flotante hay abierta: las tres se excluyen y entran y salen con la misma animación.
+    private enum Floating: Equatable { case none, palette, newSession, shortcuts }
+
+    private var floating: Floating {
+        if window.paletteOpen { return .palette }
+        if window.newSessionOpen { return .newSession }
+        if window.shortcutsOpen { return .shortcuts }
+        return .none
     }
 
     private func changesPanel(_ session: SessionModel) -> some View {
         HStack(spacing: 0) {
             Rectangle().fill(Theme.border).frame(width: 1)
             ChangesPanel(session: session, changes: window.changes) {
-                window.changesOpen = false
+                actions.setChangesOpen(false)
             }
         }
     }
@@ -86,12 +98,15 @@ struct RootView: View {
                     mainColumn
                     if let panelSession, beside {
                         changesPanel(panelSession)
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
                     }
                 }
                 .overlay(alignment: .trailing) {
                     if let panelSession, !beside {
                         changesPanel(panelSession)
-                            .shadow(color: .black.opacity(0.25), radius: 12, x: -2)
+                            .shadow(color: .black.opacity(0.12), radius: 2, x: -1)
+                            .shadow(color: .black.opacity(0.28), radius: 18, x: -6)
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
                     }
                 }
                 // Capa para soltar una sesión y dividir: sobre la zona de terminales (debajo de la
@@ -118,13 +133,21 @@ struct RootView: View {
         .background(Theme.background)
         .foregroundStyle(Theme.text)
         .overlay {
-            if window.paletteOpen {
-                CommandPalette(model: model, actions: actions)
-            } else if window.newSessionOpen {
-                NewSessionPalette(model: model, actions: actions)
-            } else if window.shortcutsOpen {
-                ShortcutsSheet(actions: actions)
+            // El fondo oscuro entra y sale con un fundido; la tarjeta además crece al entrar
+            // (`floatingCard`).
+            ZStack {
+                switch floating {
+                case .palette:
+                    CommandPalette(model: model, actions: actions).transition(.opacity)
+                case .newSession:
+                    NewSessionPalette(model: model, actions: actions).transition(.opacity)
+                case .shortcuts:
+                    ShortcutsSheet(actions: actions).transition(.opacity)
+                case .none:
+                    EmptyView()
+                }
             }
+            .motion(Theme.Motion.quick, value: floating)
         }
         .ignoresSafeArea(.container, edges: .top)
         .background(MainWindowAccessor(windowState: window))
@@ -207,6 +230,15 @@ private struct SidebarResizeHandle: View {
             .frame(width: Theme.sidebarHandleWidth)
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
+            // El borde se ilumina al pasar el ratón y del todo al arrastrar, como el de los paneles.
+            .overlay(alignment: .trailing) {
+                Rectangle()
+                    .fill(Theme.accent.opacity(dragStartWidth != nil ? 1 : 0.5))
+                    .frame(width: 2)
+                    .opacity(showsResizeCursor ? 1 : 0)
+                    .motion(Theme.Motion.hover, value: showsResizeCursor)
+                    .allowsHitTesting(false)
+            }
             .onHover { hovering = $0 }
             .onChange(of: showsResizeCursor) { _, shows in
                 if shows { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }

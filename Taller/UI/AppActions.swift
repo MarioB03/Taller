@@ -391,29 +391,45 @@ struct AppActions {
     /// ⌘⇧D o clic en el resumen de cambios de la barra superior.
     func toggleChanges() {
         guard windowIsVisible else { return }
-        window.changesOpen.toggle()
+        setChangesOpen(!window.changesOpen)
     }
 
-    /// ⌃⌘S y el botón de la barra superior: pliega o despliega la barra lateral. Durante la
-    /// animación las terminales no cambian de tamaño; se ajustan una vez al terminar.
+    /// Abre o cierra el panel de cambios deslizándolo desde la derecha.
+    func setChangesOpen(_ open: Bool) {
+        guard window.changesOpen != open else { return }
+        let window = window
+        animatePanels { window.changesOpen = open }
+    }
+
+    /// ⌃⌘S y el botón de la barra superior: pliega o despliega la barra lateral.
     func toggleSidebar() {
         guard windowIsVisible else { return }
         let window = window
+        animatePanels { window.sidebarCollapsed.toggle() }
+    }
+
+    /// Anima un cambio que mueve los bordes de las terminales (barra lateral, panel de cambios).
+    /// Durante la animación las terminales no cambian de tamaño; se ajustan una vez al terminar.
+    /// Con *Reducir movimiento* el cambio es inmediato.
+    private func animatePanels(_ change: () -> Void) {
+        guard let animation = Theme.Motion.allowed(Theme.Motion.panel), window.isOnScreen else {
+            change()
+            return
+        }
+        let window = window
         window.sidebarAnimationID &+= 1
-        let animation = window.sidebarAnimationID
+        let id = window.sidebarAnimationID
         window.sidebarResizing = true
         // Si entretanto se ha vuelto a pulsar (o se arrastra el borde), la que termina es la otra.
         let finish = {
-            guard window.sidebarAnimationID == animation else { return }
+            guard window.sidebarAnimationID == id else { return }
             window.sidebarResizing = false
         }
-        withAnimation(.easeInOut(duration: 0.2)) {
-            window.sidebarCollapsed.toggle()
-        } completion: {
+        withAnimation(animation, change) {
             finish()
         }
         // Por si la completion de la animación no llega: las terminales no se quedan congeladas.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { finish() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { finish() }
     }
 
     /// Estadísticas en la ventana principal, en lugar de las terminales. Con la ventana

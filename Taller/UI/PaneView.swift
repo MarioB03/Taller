@@ -367,10 +367,13 @@ struct PaneArea: View {
                     .frame(height: Theme.paneHeaderHeight)
                     .contentShape(Rectangle())
                     .onTapGesture { actions.focus(pane.id) }
-                if pane.isFocused {
-                    Rectangle().fill(Theme.accent).frame(height: Theme.focusLineHeight)
-                        .accessibilityHidden(true)
-                }
+                // Siempre está; al coger el foco se abre desde el centro y al perderlo se apaga.
+                Rectangle().fill(Theme.accent).frame(height: Theme.focusLineHeight)
+                    .scaleEffect(x: pane.isFocused ? 1 : 0.3, anchor: .center)
+                    .opacity(pane.isFocused ? 1 : 0)
+                    .motion(Theme.Motion.panel, value: pane.isFocused)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
         }
         .frame(width: pane.frame.width, height: pane.frame.height, alignment: .topLeading)
@@ -501,6 +504,7 @@ private struct RecentFolderRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+        .motion(Theme.Motion.hover, value: hovering)
         .accessibilityLabel("Abrir \(name)")
     }
 }
@@ -564,6 +568,7 @@ private struct PaneHeader: View {
             Rectangle().fill(Theme.paneHeaderBorder).frame(height: 1)
         }
         .onHover { hovering = $0 }
+        .motion(Theme.Motion.hover, value: hovering)
     }
 }
 
@@ -585,9 +590,12 @@ private struct SplitResizeHandle: View {
 
     var body: some View {
         ZStack {
+            // Se ilumina al pasar el ratón (más ancha y con acento tenue) y del todo al arrastrar.
             Rectangle()
-                .fill(dragStartLeft != nil ? Theme.accent : Theme.border)
-                .frame(width: 1)
+                .fill(dragStartLeft != nil ? Theme.accent : hovering ? Theme.accent.opacity(0.5) : Theme.border)
+                .frame(width: dragStartLeft != nil || hovering ? 2 : 1)
+                .motion(Theme.Motion.hover, value: hovering)
+                .motion(Theme.Motion.hover, value: dragStartLeft != nil)
             Color.clear
                 .frame(width: Theme.sidebarHandleWidth)
                 .contentShape(Rectangle())

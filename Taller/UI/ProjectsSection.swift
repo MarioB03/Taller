@@ -160,10 +160,8 @@ struct ProjectsSection: View {
     private var header: some View {
         Button { isOpen.toggle() } label: {
             HStack(spacing: 5) {
-                Image(systemName: isOpen ? "chevron.down" : "chevron.right")
-                    .font(.system(size: 8, weight: .bold))
+                DisclosureChevron(expanded: isOpen)
                     .frame(width: 10)
-                    .accessibilityHidden(true)
                 SidebarGroupLabel(title: "Abrir proyecto",
                                   color: headerHovering ? Theme.secondaryText : Theme.tertiaryText)
                     .lineLimit(1)
@@ -177,6 +175,7 @@ struct ProjectsSection: View {
         }
         .buttonStyle(.plain)
         .onHover { headerHovering = $0 }
+        .motion(Theme.Motion.hover, value: headerHovering)
         .help(isOpen ? "Ocultar las carpetas de \(root.path)" : "Mostrar las carpetas de \(root.path)")
         .accessibilityLabel("Abrir proyecto, carpetas de \(ProjectFolders.displayPath(root))")
         .accessibilityValue(isOpen ? "desplegada" : "plegada")
@@ -258,12 +257,10 @@ private struct ProjectTreeRow: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: row.isExpanded ? "chevron.down" : "chevron.right")
-                .font(.system(size: 8, weight: .bold))
+            DisclosureChevron(expanded: row.isExpanded)
                 .foregroundStyle(Theme.tertiaryText)
                 .frame(width: 10)
                 .opacity(row.isExpandable ? 1 : 0)
-                .accessibilityHidden(true)
             RepoAvatarView(name: folder.name, size: 18)
             label
             Spacer(minLength: 0)
@@ -281,6 +278,7 @@ private struct ProjectTreeRow: View {
         .background(hovering ? Theme.hoverFill : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 6))
         .onHover { hovering = $0 }
+        .motion(Theme.Motion.hover, value: hovering)
         .modifier(RowClicks(doubleClickOpens: SidebarProjects.doubleClickOpensSession(row), onClick: onClick, onOpen: onOpen))
         .contextMenu {
             Button("Abrir con Claude Code", action: onOpen)

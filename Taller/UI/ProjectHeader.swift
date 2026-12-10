@@ -49,6 +49,7 @@ struct ProjectHeader: View {
         .frame(height: Self.height)
         .background(background, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         .onHover { hovering = $0 }
+        .motion(Theme.Motion.hover, value: hovering)
         .contextMenu { contextMenuItems }
         .alert("¿Cerrar todas las sesiones de \(section.name)?", isPresented: $confirmingClose) {
             Button("Cerrar todas", role: .destructive) { actions.closeProject(section.key) }
@@ -63,8 +64,7 @@ struct ProjectHeader: View {
     private var toggleButton: some View {
         Button(action: toggle) {
             HStack(spacing: Self.spacing) {
-                Image(systemName: section.collapsed ? "chevron.right" : "chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
+                DisclosureChevron(expanded: !section.collapsed, size: 9, weight: .semibold)
                     .foregroundStyle(hovering ? Theme.secondaryText : Theme.tertiaryText)
                     .frame(width: Self.chevronWidth)
                 SessionAvatarView(name: section.name, kind: .claude, size: Self.avatarSize,
@@ -163,7 +163,7 @@ struct ProjectHeader: View {
     // MARK: Estado
 
     private func toggle() {
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) {
+        withAnimation(reduceMotion ? nil : Theme.Motion.list) {
             model.toggleProject(section.key)
         }
     }

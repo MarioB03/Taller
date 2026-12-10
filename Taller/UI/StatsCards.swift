@@ -8,16 +8,19 @@ private struct MeterBar: View {
     var height: CGFloat = 6
     var color: Color = Theme.statsOutput
     var track: Color = Theme.barTrack
+    @Environment(\.statsRevealed) private var revealed
 
     var body: some View {
+        let shown = revealed ? fraction : 0
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
                 Capsule().fill(track)
                 Capsule().fill(color)
-                    .frame(width: max(fraction > 0 ? height : 0, proxy.size.width * min(1, max(0, fraction))))
+                    .frame(width: max(shown > 0 ? height : 0, proxy.size.width * min(1, max(0, shown))))
             }
         }
         .frame(height: height)
+        .statsGrowth(delay: 0.25)
         .accessibilityHidden(true)
     }
 }
@@ -68,6 +71,7 @@ struct ProjectsCard: View {
 struct ModelsCard: View {
     let models: [NamedCount]
     let block: UsageBlock?
+    @Environment(\.statsRevealed) private var revealed
 
     private var total: Int { models.reduce(0) { $0 + $1.value } }
 
@@ -111,6 +115,8 @@ struct ModelsCard: View {
             }
         }
         .frame(height: 10)
+        .scaleEffect(x: revealed ? 1 : 0, anchor: .leading)
+        .statsGrowth(delay: 0.25)
         .clipShape(Capsule())
         .accessibilityHidden(true)
     }

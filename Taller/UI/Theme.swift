@@ -124,9 +124,40 @@ enum Theme {
         Color(dark: 0xC3A8F5, light: 0x5B3E94), Color(dark: 0xF0A3B5, light: 0x8E2D46),
     ]
 
+    // MARK: Movimiento
+
+    /// Curvas de toda la app, para que todo se mueva igual. Con *Reducir movimiento* no se anima
+    /// nada: en las vistas, `.motion(_:value:)` y `withMotion(_:_:)`; fuera de ellas,
+    /// `Motion.allowed(_:)`.
+    enum Motion {
+        /// Fondo al pasar el ratón.
+        static let hover = Animation.easeOut(duration: 0.12)
+        /// Cambios pequeños: estado de una fila, foco de un panel, color.
+        static let quick = Animation.easeInOut(duration: 0.16)
+        /// Filas que entran, salen o se reordenan.
+        static let list = Animation.spring(duration: 0.26, bounce: 0.06)
+        /// Paneles que se abren o se pliegan (barra lateral, panel de cambios).
+        static let panel = Animation.spring(duration: 0.3, bounce: 0.04)
+        /// Paletas y hojas: entran con un poco de rebote.
+        static let pop = Animation.spring(duration: 0.24, bounce: 0.16)
+        /// Barras y números que crecen.
+        static let grow = Animation.spring(duration: 0.55, bounce: 0.08)
+
+        /// Ajuste del sistema, para código que no está en una vista (acciones, menús).
+        @MainActor static var reduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+        @MainActor static func allowed(_ animation: Animation) -> Animation? {
+            reduced ? nil : animation
+        }
+    }
+
     // MARK: Medidas
 
     static let toolbarHeight: CGFloat = 52
+    /// Radio de las paletas y hojas flotantes.
+    static let cardRadius: CGFloat = 14
+    /// Radio de filas y resaltados dentro de ellas.
+    static let rowRadius: CGFloat = 8
     static let paneHeaderHeight: CGFloat = 34
     static let focusLineHeight: CGFloat = 2
     /// Hueco para los botones de la ventana sobre la barra lateral.
@@ -345,6 +376,21 @@ struct VisualEffectBackground: NSViewRepresentable {
     }
 }
 
+/// Triángulo de plegar y desplegar: gira un cuarto de vuelta en lugar de cambiar de icono.
+struct DisclosureChevron: View {
+    let expanded: Bool
+    var size: CGFloat = 8
+    var weight: Font.Weight = .bold
+
+    var body: some View {
+        Image(systemName: "chevron.right")
+            .font(.system(size: size, weight: weight))
+            .rotationEffect(.degrees(expanded ? 90 : 0))
+            .motion(Theme.Motion.list, value: expanded)
+            .accessibilityHidden(true)
+    }
+}
+
 /// Fondo que aparece al pasar el ratón; para botones y filas sin marco.
 struct HoverHighlight: ViewModifier {
     var cornerRadius: CGFloat = 6
@@ -354,6 +400,7 @@ struct HoverHighlight: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background(fill, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .motion(Theme.Motion.hover, value: hovering)
             .onHover { hovering = $0 }
     }
 
@@ -367,4 +414,60 @@ extension View {
     func hoverHighlight(cornerRadius: CGFloat = 6, isOn: Bool = false) -> some View {
         modifier(HoverHighlight(cornerRadius: cornerRadius, isOn: isOn))
     }
+
+    /// `.animation(_:value:)` que respeta *Reducir movimiento*.
+    func motion<V: Equatable>(_ animation: Animation, value: V) -> some View {
+        modifier(MotionModifier(animation: animation, value: value))
+    }
+
+    /// Marco de las paletas y hojas flotantes (⌘K, ⌘N, atajos): fondo translúcido sobre el
+    /// color de siempre, borde fino y dos sombras (una cercana y otra amplia) para que flote.
+    /// Al aparecer crece un poco desde arriba.
+    func floatingCard() -> some View {
+        modifier(FloatingCard())
+    }
+}
+
+private struct MotionModifier<V: Equatable>: ViewModifier {
+    let animation: Animation
+    let value: V
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.animation(reduceMotion ? nil : animation, value: value)
+    }
+}
+
+private struct FloatingCard: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shown = false
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+        content
+            .background(Theme.paletteBackground.opacity(0.86), in: shape)
+            .background(.ultraThinMaterial, in: shape)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Theme.paletteBorder))
+            .overlay(alignment: .top) {
+                // Brillo de 1 pt en el canto superior, como el cristal de las hojas de macOS.
+                shape.strokeBorder(
+                    LinearGradient(colors: [.white.opacity(0.08), .clear], startPoint: .top, endPoint: .center),
+                    lineWidth: 1
+                )
+                .allowsHitTesting(false)
+            }
+            .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
+            .shadow(color: .black.opacity(0.35), radius: 28, y: 16)
+            .scaleEffect(shown || reduceMotion ? 1 : 0.96, anchor: .top)
+            .opacity(shown || reduceMotion ? 1 : 0)
+            .onAppear {
+                withAnimation(reduceMotion ? nil : Theme.Motion.pop) { shown = true }
+            }
+    }
+}
+
+/// `withAnimation` que respeta *Reducir movimiento* (ajuste del sistema).
+@MainActor func withMotion<Result>(_ animation: Animation, _ body: () throws -> Result) rethrows -> Result {
+    try withAnimation(Theme.Motion.allowed(animation), body)
 }

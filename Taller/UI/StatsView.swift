@@ -128,11 +128,18 @@ struct StatsContent: View {
     let app: AppModel
     let actions: AppActions
 
+    /// Pasa a `true` al aparecer: las tarjetas entran escalonadas y las barras y celdas crecen
+    /// desde cero (`statsRevealed`). Solo la primera vez; al cambiar de periodo no se repite.
+    @State private var revealed = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             StatsHeader(stats: stats)
+                .statsEntrance(0, revealed: revealed)
             StatsKPIRow(report: report)
+                .statsEntrance(1, revealed: revealed)
             YearCard(year: report.year)
+                .statsEntrance(2, revealed: revealed)
             HStack(alignment: .top, spacing: 16) {
                 BarsCard(report: report)
                     .frame(maxWidth: .infinity)
@@ -140,13 +147,48 @@ struct StatsContent: View {
                 HoursCard(hours: report.hours)
                     .frame(width: 360)
             }
+            .statsEntrance(3, revealed: revealed)
             HStack(alignment: .top, spacing: 16) {
                 ProjectsCard(projects: report.projects)
                 ModelsCard(models: report.models, block: report.block)
                 ToolsCard(tools: report.tools)
             }
+            .statsEntrance(4, revealed: revealed)
             ConversationsCard(rows: report.largest, app: app, actions: actions)
+                .statsEntrance(5, revealed: revealed)
         }
+        .environment(\.statsRevealed, revealed)
+        .onAppear { revealed = true }
+    }
+}
+
+extension EnvironmentValues {
+    /// Las estadísticas ya se han mostrado: las barras y celdas van a su tamaño. Antes, a cero.
+    @Entry var statsRevealed = true
+}
+
+extension View {
+    /// Entrada escalonada de un bloque de Estadísticas: sube un poco y aparece, `order` pasos
+    /// después del primero.
+    func statsEntrance(_ order: Int, revealed: Bool) -> some View {
+        opacity(revealed ? 1 : 0)
+            .offset(y: revealed ? 0 : 10)
+            .motion(Theme.Motion.grow.delay(Double(order) * 0.05), value: revealed)
+    }
+
+    /// Lo que crece al abrir Estadísticas (barras, celdas), con `delay` segundos de retraso.
+    func statsGrowth(delay: Double = 0) -> some View {
+        modifier(StatsGrowth(delay: delay))
+    }
+}
+
+/// Anima con la curva de crecer el paso de `statsRevealed` de `false` a `true`.
+private struct StatsGrowth: ViewModifier {
+    let delay: Double
+    @Environment(\.statsRevealed) private var revealed
+
+    func body(content: Content) -> some View {
+        content.motion(Theme.Motion.grow.delay(delay), value: revealed)
     }
 }
 

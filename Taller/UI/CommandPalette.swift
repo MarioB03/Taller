@@ -189,9 +189,7 @@ struct CommandPalette: View {
             }
         }
         .frame(width: 560)
-        .background(Theme.paletteBackground, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.paletteBorder))
-        .shadow(color: .black.opacity(0.4), radius: 24, y: 12)
+        .floatingCard()
     }
 
     @ViewBuilder

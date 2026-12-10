@@ -73,9 +73,7 @@ struct ShortcutsSheet: View {
             .fixedSize(horizontal: false, vertical: true)
         }
         .frame(width: 720)
-        .background(Theme.paletteBackground, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.paletteBorder))
-        .shadow(color: .black.opacity(0.4), radius: 24, y: 12)
+        .floatingCard()
     }
 
     private func column(_ groups: [ShortcutGroup]) -> some View {

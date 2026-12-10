@@ -8,6 +8,9 @@ private struct HeatCell: View {
     let tip: String
     /// Alto fijo; sin él, la celda es cuadrada y tan ancha como le toque.
     var height: CGFloat?
+    /// Columna de la celda: al abrir, las celdas se encienden de izquierda a derecha.
+    var column = 0
+    @Environment(\.statsRevealed) private var revealed
 
     var body: some View {
         if let height {
@@ -19,7 +22,8 @@ private struct HeatCell: View {
 
     private var shape: some View {
         RoundedRectangle(cornerRadius: 2, style: .continuous)
-            .fill(Theme.heatScale[level])
+            .fill(Theme.heatScale[revealed ? level : 0])
+            .statsGrowth(delay: 0.15 + Double(column) * 0.012)
             // Sin `.help` por celda: son más de 500 y cada una pone su propio tooltip. La cifra
             // sale en la tarjeta al pasar el ratón (`HoverIndex`).
             .accessibilityLabel(tip)
@@ -74,7 +78,7 @@ struct YearCard: View {
                                     .accessibilityHidden(true)
                                 HStack(spacing: Self.gap) {
                                     ForEach(0..<YearActivity.weeks, id: \.self) { week in
-                                        cell(year.cells[week * 7 + day])
+                                        cell(year.cells[week * 7 + day], column: week)
                                     }
                                 }
                                 .modifier(HoverIndex(count: YearActivity.weeks) { week in
@@ -129,9 +133,9 @@ struct YearCard: View {
     }
 
     @ViewBuilder
-    private func cell(_ day: DayCount?) -> some View {
+    private func cell(_ day: DayCount?, column: Int) -> some View {
         if let day {
-            HeatCell(level: UsageReport.heatLevel(day.fresh, max: year.maxDay), tip: Self.tip(day))
+            HeatCell(level: UsageReport.heatLevel(day.fresh, max: year.maxDay), tip: Self.tip(day), column: column)
         } else {
             Color.clear.aspectRatio(1, contentMode: .fit).frame(maxWidth: .infinity)
         }
@@ -196,6 +200,7 @@ private struct HeatLegend: View {
 struct BarsCard: View {
     let report: UsageReport
     @State private var selected: String?
+    @Environment(\.statsRevealed) private var revealed
 
     private enum Kind: String, CaseIterable {
         case cacheWrite = "Caché escrita"
@@ -258,15 +263,23 @@ struct BarsCard: View {
         }
     }
 
+    /// Techo del eje Y: el tramo más alto. Fijo para que, al crecer las barras desde cero al
+    /// abrir, el eje no se mueva con ellas.
+    private var yMax: Int {
+        max(1, report.bars.map { bar in Kind.allCases.reduce(0) { $0 + $1.value(bar.usage) } }.max() ?? 1)
+    }
+
     private var chart: some View {
         Chart(points) { p in
-            BarMark(x: .value("Tramo", p.key), y: .value("Tokens", p.value), width: .ratio(0.72))
+            BarMark(x: .value("Tramo", p.key), y: .value("Tokens", revealed ? p.value : 0), width: .ratio(0.72))
                 .foregroundStyle(by: .value("Tipo", p.kind.rawValue))
                 .opacity(selected == nil || selected == p.key ? 1 : 0.45)
         }
         .chartForegroundStyleScale(domain: Kind.allCases.map(\.rawValue), range: Kind.allCases.map(\.color))
         .chartLegend(.hidden)
         .chartXScale(domain: keys)
+        .chartYScale(domain: 0...yMax)
+        .statsGrowth(delay: 0.2)
         .chartXSelection(value: $selected)
         .chartXAxis {
             AxisMarks(values: keys) { value in
@@ -360,7 +373,7 @@ struct HoursCard: View {
                                 ForEach(0..<24, id: \.self) { h in
                                     let n = hours.counts[d][h]
                                     HeatCell(level: UsageReport.heatLevel(n, max: maxCell),
-                                             tip: Self.tip(weekday: d, hour: h, count: n), height: 11)
+                                             tip: Self.tip(weekday: d, hour: h, count: n), height: 11, column: h * 2)
                                 }
                             }
                             .modifier(HoverIndex(count: 24) { h in
