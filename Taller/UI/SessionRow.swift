@@ -9,6 +9,8 @@ struct SessionRow: View {
     let session: SessionModel
     /// Título de la fila (`AppModel.rowTitles`), calculado una vez por la barra.
     let rowTitle: String
+    /// Nombre del proyecto, que la barra ya tiene: buscarlo aquí recorre el registro por fila.
+    let projectName: String
     let shortcut: Int?
     let isSelected: Bool
     /// Está en el panel derecho de la pantalla dividida.
@@ -20,9 +22,13 @@ struct SessionRow: View {
     var insertion: InsertionMarker.Edge? = nil
     /// Es la fila arrastrada: se atenúa.
     var isDragged = false
+    /// Subir o bajar la fila un puesto en su proyecto sin arrastrar; `nil` si no puede.
+    var moveUp: (() -> Void)? = nil
+    var moveDown: (() -> Void)? = nil
     let actions: AppActions
 
     @State private var hovering = false
+    @Environment(\.windowIsOnScreen) private var windowIsOnScreen
 
     /// Desplazamiento de la línea de inserción desde el borde de la fila: la mitad del punto (3 pt) más
     /// la mitad del hueco de 2 pt entre filas, para que quede en medio del hueco.
@@ -53,6 +59,10 @@ struct SessionRow: View {
         .contextMenu {
             contextMenuItems
         }
+        .accessibilityActions {
+            if let moveUp { Button("Subir", action: moveUp) }
+            if let moveDown { Button("Bajar", action: moveDown) }
+        }
     }
 
     private var rowBody: some View {
@@ -60,8 +70,12 @@ struct SessionRow: View {
         // siempre reciben el clic.
         VStack(alignment: .leading, spacing: 0) {
             Button { actions.select(session.id) } label: {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    content(detail: detailText(now: context.date))
+                if let tick = detailTick {
+                    TimelineView(.periodic(from: tick.from, by: tick.every)) { context in
+                        content(detail: detailText(now: context.date))
+                    }
+                } else {
+                    content(detail: detailText(now: Date()))
                 }
             }
             .buttonStyle(.plain)
@@ -76,6 +90,10 @@ struct SessionRow: View {
     @ViewBuilder
     private var contextMenuItems: some View {
         Button("Renombrar…") { actions.rename(session.id) }
+        if moveUp != nil || moveDown != nil {
+            Button("Mover arriba") { moveUp?() }.disabled(moveUp == nil)
+            Button("Mover abajo") { moveDown?() }.disabled(moveDown == nil)
+        }
         // Lo que es de Claude Code no tiene sentido en una terminal.
         if session.kind == .claude {
             Button("Argumentos de Claude Code…") { actions.editArguments(session.id) }
@@ -100,12 +118,25 @@ struct SessionRow: View {
 
     // MARK: Textos
 
+    /// Cada cuánto cambia la segunda línea: cada segundo trabajando (el tiempo que lleva), cada
+    /// minuto esperando o terminada ("hace N min", alineado con el minuto en que empezó) y nunca
+    /// en el resto ni con la ventana oculta. Así no se repintan todas las filas cada segundo.
+    private var detailTick: (from: Date, every: TimeInterval)? {
+        guard windowIsOnScreen, !session.folderMissing, session.kind == .claude else { return nil }
+        switch session.status {
+        case .working: return (.now, 1)
+        case .waiting: return session.waitingSince.map { ($0, 60) }
+        case .idle(let since): return (since, 60)
+        case .notStarted, .claudeExited: return nil
+        }
+    }
+
     private var folder: String { (session.record.path as NSString).lastPathComponent }
 
     /// Línea 1: nombre propio, rama o carpeta; con el proyecto delante si hace falta.
     private var title: String {
         let title = rowTitle
-        return showsProject ? "\(model.projectName(for: session.id)) · \(title)" : title
+        return showsProject ? "\(projectName) · \(title)" : title
     }
 
     /// Línea 2: qué hace, qué pide o el tema y cuándo terminó; la carpeta si es una terminal.
@@ -250,6 +281,7 @@ struct SessionRow: View {
                 .hoverHighlight(cornerRadius: 5)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("\(title) en \(rowTitle)")
         .help(answer == .allow
               ? "Pulsa ↵ en el diálogo de Claude Code: permitir esta vez"
               : "Pulsa Esc en el diálogo de Claude Code: no permitir")
@@ -263,7 +295,7 @@ struct SessionRow: View {
     }
 
     private func accessibilityText(detail: String) -> String {
-        var parts = [rowTitle, "proyecto \(model.projectName(for: session.id))"]
+        var parts = [rowTitle, "proyecto \(projectName)"]
         if let git = session.git {
             parts.append(git.isLinkedWorktree ? "worktree en la rama \(git.branch)" : "rama \(git.branch)")
             if git.files > 0 { parts.append("cambios sin commitear") }
@@ -323,9 +355,11 @@ private struct StatusIndicator: View {
 private struct WorkingRing: View {
     let size: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.windowIsOnScreen) private var windowIsOnScreen
 
     var body: some View {
-        if reduceMotion {
+        // Con la ventana minimizada o tapada no gira: 10 pintados por segundo que nadie ve.
+        if reduceMotion || !windowIsOnScreen {
             ring(angle: .zero)
         } else {
             TimelineView(.animation(minimumInterval: 1.0 / 10)) { context in
@@ -410,4 +444,9 @@ struct ProjectColorMenu: View {
         image.isTemplate = false
         return image
     }
+}
+
+extension EnvironmentValues {
+    /// La ventana se ve (`WindowState.isOnScreen`): sin ella, lo que se anima o cuenta segundos se para.
+    @Entry var windowIsOnScreen = true
 }

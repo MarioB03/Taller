@@ -6,10 +6,13 @@ import TallerCore
 /// cursor se resalta con la sesión; la otra se queda tenue.
 struct SplitDropOverlay: View {
     let session: SessionModel
+    /// El mismo título que su fila de la barra (`AppModel.rowTitle(for:)`).
+    let title: String
     let actions: AppActions
 
     /// Mitad bajo el cursor (`nil` si el cursor no está sobre la capa).
     @State private var targeted: PaneSide?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 0) {
@@ -29,7 +32,7 @@ struct SplitDropOverlay: View {
             VStack(spacing: 10) {
                 SessionAvatarView(name: session.displayName, kind: session.kind, size: 34,
                                   colorIndex: actions.model.colorIndex(for: session.id))
-                Text(session.displayName)
+                Text(title)
                     .font(Theme.chrome(14, .semibold))
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
@@ -54,6 +57,6 @@ struct SplitDropOverlay: View {
                 targeted = nil
             }
         }
-        .animation(.easeInOut(duration: 0.12), value: isTargeted)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.12), value: isTargeted)
     }
 }

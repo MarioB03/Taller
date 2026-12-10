@@ -50,19 +50,20 @@ struct SidebarView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    let attention = model.attention
-                    let titles = model.rowTitles
-                    if !attention.isEmpty {
-                        attentionGroup(attention, titles: titles)
+                    let snap = model.sidebarSnapshot
+                    if !snap.attention.isEmpty {
+                        attentionGroup(snap.attention, snap: snap)
                     }
                     // Mientras se resuelven las claves de proyecto del arranque no se pintan los
                     // proyectos: así ninguna sesión cambia de sección ante el usuario (spec §1).
-                    let sections = model.projectKeysPending ? [] : model.projectSections
+                    let sections = model.projectKeysPending ? [] : snap.sections
                     if !sections.isEmpty {
-                        let waiting = Set(attention.map(\.id))
                         VStack(alignment: .leading, spacing: Self.projectSpacing) {
-                            ForEach(sections, id: \.key) { section in
-                                projectSection(section, waiting: waiting, titles: titles)
+                            ForEach(Array(sections.enumerated()), id: \.element.key) { i, section in
+                                projectSection(section, snap: snap,
+                                               above: i > 0 && sections[i - 1].pinned == section.pinned ? sections[i - 1].key : nil,
+                                               below: i + 1 < sections.count && sections[i + 1].pinned == section.pinned
+                                                   ? sections[i + 1].key : nil)
                             }
                         }
                     }
@@ -111,7 +112,7 @@ struct SidebarView: View {
     /// "Necesitan tu atención": arriba, con una barra naranja a la izquierda de sus filas
     /// (spec §6). No se reordena, pero sus filas se pueden llevar a la zona de terminales para
     /// dividir.
-    private func attentionGroup(_ items: [SessionModel], titles: [UUID: String]) -> some View {
+    private func attentionGroup(_ items: [SessionModel], snap: AppModel.SidebarSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
                 SidebarGroupLabel(title: "Necesitan tu atención")
@@ -128,7 +129,9 @@ struct SidebarView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(items) { session in
-                    draggableRow(sessionRow(session, titles: titles, marker: nil, showsProject: true), session: session)
+                    draggableRow(sessionRow(session, snap: snap, marker: nil,
+                                            projectName: model.projectName(for: session.id), showsProject: true),
+                                 session: session)
                 }
             }
             .padding(.leading, 6)
@@ -143,16 +146,23 @@ struct SidebarView: View {
 
     /// Un proyecto: su cabecera y, desplegado, sus sesiones salvo las que esperan respuesta
     /// (se ven arriba y dejan su hueco: conservan su número).
-    private func projectSection(_ section: ProjectSection, waiting: Set<UUID>, titles: [UUID: String]) -> some View {
+    private func projectSection(_ section: ProjectSection, snap: AppModel.SidebarSnapshot,
+                                above: String?, below: String?) -> some View {
         let items = section.collapsed ? [] : section.sessions
-            .filter { !waiting.contains($0) }
+            .filter { !snap.waiting.contains($0) }
             .compactMap(model.session)
         let marker = dropHover?.marker
         let lineEdge = projectDropHover?.target == section.key ? projectDropHover?.edge : nil
         return VStack(alignment: .leading, spacing: 2) {
-            projectHeader(section)
-            ForEach(items) { session in
-                reorderableRow(sessionRow(session, titles: titles, marker: marker), session: session)
+            projectHeader(section, snap: snap, above: above, below: below)
+            ForEach(Array(items.enumerated()), id: \.element.id) { i, session in
+                // Subir y bajar sin arrastrar (menú y VoiceOver): sobre la vecina visible.
+                let up = i > 0 ? items[i - 1].id : nil
+                let down = i + 1 < items.count ? items[i + 1].id : nil
+                reorderableRow(sessionRow(session, snap: snap, marker: marker, projectName: section.name,
+                                          moveUp: up.map { target in { move(session.id, onto: target) } },
+                                          moveDown: down.map { target in { move(session.id, onto: target) } }),
+                               session: session)
             }
         }
         .opacity(window.draggingProject == section.key ? 0.4 : 1)
@@ -171,25 +181,42 @@ struct SidebarView: View {
         }
     }
 
-    private func sessionRow(_ session: SessionModel, titles: [UUID: String], marker: InsertionMarker?, showsProject: Bool = false) -> SessionRow {
+    private func sessionRow(_ session: SessionModel, snap: AppModel.SidebarSnapshot, marker: InsertionMarker?,
+                            projectName: String, showsProject: Bool = false,
+                            moveUp: (() -> Void)? = nil, moveDown: (() -> Void)? = nil) -> SessionRow {
         SessionRow(
             session: session,
-            rowTitle: titles[session.id] ?? session.displayName,
-            shortcut: model.shortcutNumber(for: session.id),
+            rowTitle: snap.titles[session.id] ?? session.displayName,
+            projectName: projectName,
+            shortcut: snap.shortcuts[session.id],
             isSelected: session.id == model.selectedID,
             isSecondary: session.id == model.secondary?.id,
             showsProject: showsProject,
             insertion: marker?.anchor == session.id ? marker?.edge : nil,
             isDragged: window.draggingSession == session.id,
+            moveUp: moveUp,
+            moveDown: moveDown,
             actions: actions
         )
+    }
+
+    private func move(_ id: UUID, onto target: UUID) {
+        withAnimation(moveAnimation) { _ = model.move(id, onto: target) }
     }
 
     /// Cabecera que se arrastra sobre otra para reordenar proyectos. El modelo decide si se
     /// puede (solo dentro del mismo bloque, fijados o resto); `projectMarker` solo se usa para
     /// saber si hay línea y hacia dónde, porque su ancla puede ser una fila oculta.
-    private func projectHeader(_ section: ProjectSection) -> some View {
-        ProjectHeader(section: section, actions: actions)
+    private func projectHeader(_ section: ProjectSection, snap: AppModel.SidebarSnapshot,
+                               above: String?, below: String?) -> some View {
+        ProjectHeader(
+            section: section,
+            waiting: snap.waiting,
+            mainSessionID: snap.mainSessions[section.key],
+            moveUp: above.map { target in { withAnimation(moveAnimation) { _ = model.moveProject(section.key, onto: target) } } },
+            moveDown: below.map { target in { withAnimation(moveAnimation) { _ = model.moveProject(section.key, onto: target) } } },
+            actions: actions
+        )
             .draggable(beginProjectDrag(section)) {
                 Text(section.name)
                     .font(Theme.chrome(12, .semibold))
@@ -250,7 +277,8 @@ struct SidebarView: View {
     private func draggableRow(_ row: SessionRow, session: SessionModel) -> some View {
         row
             .draggable(beginDrag(session)) {
-                Text(session.displayName)
+                // El mismo título que la fila (con " · 2" si se repite), no el nombre interno.
+                Text(row.rowTitle)
                     .font(Theme.chrome(13, .medium))
                     .foregroundStyle(Theme.text)
                     .padding(.horizontal, 10)

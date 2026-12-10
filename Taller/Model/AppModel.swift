@@ -157,6 +157,37 @@ final class AppModel {
         return ProjectLayout.rowTitles(items)
     }
 
+    /// Lo que la barra lateral necesita para pintarse, calculado en una sola pasada. Cada
+    /// `attention`, `shortcutNumber` o `mainSession` vuelve a calcular las secciones de proyecto
+    /// recorriendo el registro: llamados por fila y por cabecera eran decenas de pasadas por pintado.
+    struct SidebarSnapshot {
+        var sections: [ProjectSection]
+        var attention: [SessionModel]
+        var waiting: Set<UUID>
+        var titles: [UUID: String]
+        /// Número de ⌘1…⌘9 de cada sesión que lo lleva.
+        var shortcuts: [UUID: Int]
+        /// Carpeta principal de cada proyecto (`mainSession(inProject:)`), por clave.
+        var mainSessions: [String: UUID]
+    }
+
+    var sidebarSnapshot: SidebarSnapshot {
+        let sections = projectSections
+        let byID = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
+        let ordered = ProjectLayout.order(sections).compactMap { byID[$0] } + sessions.filter(\.awaitingProjectKey)
+        let attention = SessionLayout.partition(ordered) { Self.attentionStatus($0) }.attention
+        let waiting = Set(attention.map(\.id))
+        let numbered = ProjectLayout.numbered(sections, waiting: waiting)
+        var shortcuts: [UUID: Int] = [:]
+        for (i, id) in numbered.prefix(9).enumerated() { shortcuts[id] = i + 1 }
+        var mainSessions: [String: UUID] = [:]
+        for section in sections {
+            if let main = mainSession(among: section.sessions) { mainSessions[section.key] = main }
+        }
+        return SidebarSnapshot(sections: sections, attention: attention, waiting: waiting, titles: rowTitles,
+                               shortcuts: shortcuts, mainSessions: mainSessions)
+    }
+
     /// Título de la fila de una sesión. Para una sola; para pintar varias, `rowTitles`.
     func rowTitle(for id: UUID) -> String {
         rowTitles[id] ?? session(id)?.displayName ?? ""
@@ -227,7 +258,10 @@ final class AppModel {
     /// Carpeta principal del proyecto: la primera sesión que no es un worktree enlazado o, si
     /// todas lo son, la primera. Desde ella se abren sesiones y worktrees nuevos del proyecto.
     func mainSession(inProject key: String) -> UUID? {
-        let ids = sessionIDs(inProject: key)
+        mainSession(among: sessionIDs(inProject: key))
+    }
+
+    private func mainSession(among ids: [UUID]) -> UUID? {
         let linked: (UUID) -> Bool = { id in
             guard let s = self.session(id) else { return false }
             return s.isLinkedWorktree || s.git?.isLinkedWorktree == true

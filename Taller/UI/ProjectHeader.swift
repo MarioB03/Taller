@@ -9,6 +9,13 @@ import TallerCore
 /// Arrastrar y soltar cabeceras lo pone `SidebarView`, que es quien pinta la línea de inserción.
 struct ProjectHeader: View {
     let section: ProjectSection
+    /// Las que esperan respuesta (`AppModel.SidebarSnapshot`): se ven arriba, no aquí.
+    let waiting: Set<UUID>
+    /// Carpeta principal del proyecto, calculada por la barra.
+    let mainSessionID: UUID?
+    /// Subir o bajar el proyecto un puesto sin arrastrar; `nil` si no puede.
+    var moveUp: (() -> Void)?
+    var moveDown: (() -> Void)?
     let actions: AppActions
 
     @State private var hovering = false
@@ -92,7 +99,11 @@ struct ProjectHeader: View {
         .help(section.collapsed ? "Mostrar las sesiones de \(section.name)" : "Ocultar las sesiones de \(section.name)")
         .accessibilityLabel("\(section.collapsed ? "Desplegar" : "Plegar") \(section.name)")
         .accessibilityValue(accessibilityValue)
-        .accessibilityAddTraits(.isHeader)
+        .accessibilityAddTraits(hiddenSelection == .main ? [.isHeader, .isSelected] : .isHeader)
+        .accessibilityActions {
+            if let moveUp { Button("Subir", action: moveUp) }
+            if let moveDown { Button("Bajar", action: moveDown) }
+        }
     }
 
     /// `+`: sesión nueva en la carpeta principal del proyecto.
@@ -125,6 +136,8 @@ struct ProjectHeader: View {
         }
         ProjectColorMenu(model: model, key: section.key)
         Button(section.collapsed ? "Desplegar" : "Plegar", action: toggle)
+        Button("Mover arriba") { moveUp?() }.disabled(moveUp == nil)
+        Button("Mover abajo") { moveDown?() }.disabled(moveDown == nil)
         Divider()
         // Lo mismo que el `+`, que solo se ve con el ratón encima: así llega el teclado y VoiceOver.
         Button("Nueva sesión de Claude Code") { actions.newSession(inProject: section.key, kind: .claude) }
@@ -155,12 +168,7 @@ struct ProjectHeader: View {
         }
     }
 
-    private var mainSession: SessionModel? {
-        model.mainSession(inProject: section.key).flatMap(model.session)
-    }
-
-    /// Las que esperan respuesta se ven arriba, en "Necesitan tu atención", no aquí.
-    private var waiting: Set<UUID> { Set(model.attention.map(\.id)) }
+    private var mainSession: SessionModel? { mainSessionID.flatMap(model.session) }
 
     /// No se ve ninguna fila del proyecto: plegado o con todas sus sesiones esperando (spec §2).
     private var rowsHidden: Bool {
@@ -170,12 +178,22 @@ struct ProjectHeader: View {
     /// Fondo de seleccionada si el proyecto está plegado y oculta la sesión del panel principal
     /// (o, más tenue, la del derecho). Si no, el de pasar el ratón.
     private var background: Color {
-        if section.collapsed {
-            let hidden = { (id: UUID?) in id.map { section.sessions.contains($0) && !waiting.contains($0) } ?? false }
-            if hidden(model.selectedID) { return Theme.sidebarSelectedRow }
-            if hidden(model.secondary?.id) { return Theme.secondarySelectedRow }
+        switch hiddenSelection {
+        case .main: Theme.sidebarSelectedRow
+        case .secondary: Theme.secondarySelectedRow
+        case nil: hovering ? Theme.hoverFill : .clear
         }
-        return hovering ? Theme.hoverFill : .clear
+    }
+
+    private enum HiddenSelection { case main, secondary }
+
+    /// Plegado, esconde la sesión del panel principal o la del derecho.
+    private var hiddenSelection: HiddenSelection? {
+        guard section.collapsed else { return nil }
+        let hidden = { (id: UUID?) in id.map { section.sessions.contains($0) && !waiting.contains($0) } ?? false }
+        if hidden(model.selectedID) { return .main }
+        if hidden(model.secondary?.id) { return .secondary }
+        return nil
     }
 
     private var worstStatus: SessionStatus {
@@ -204,6 +222,11 @@ struct ProjectHeader: View {
         var parts = [count == 1 ? "1 sesión" : "\(count) sesiones"]
         if section.pinned { parts.append("fijado") }
         if rowsHidden { parts.append(worstLabel) }
+        switch hiddenSelection {
+        case .main: parts.append("contiene la sesión abierta")
+        case .secondary: parts.append("contiene la sesión del panel derecho")
+        case nil: break
+        }
         return parts.joined(separator: ", ")
     }
 }

@@ -31,6 +31,9 @@ struct PaneArea: View {
     @State private var settledSize: CGSize = .zero
     /// Reparto entre paneles fuera de un arrastre de la línea que los separa (mismo motivo).
     @State private var settledFraction: Double = 0.5
+    /// Hasta 6 carpetas recientes que siguen existiendo, comprobado fuera del hilo principal
+    /// (una carpeta en un disco de red o desmontado puede tardar) y no en cada pintado.
+    @State private var recentFolders: [String] = []
 
     private var resizing: Bool { window.sidebarResizing || window.splitResizing }
 
@@ -41,38 +44,47 @@ struct PaneArea: View {
             let size = frozen ? settledSize : proxy.size
             let fraction = window.splitResizing ? settledFraction : window.splitFraction
             let layout = Layout(size: size, isSplit: model.secondary != nil, fraction: fraction)
+            // Una vez por pintado: cada terminal buscaba su panel recalculándolos todos.
+            let paneList = panes(layout)
+            let paneBySession = Dictionary(paneList.map { ($0.session.id, $0) }) { first, _ in first }
             ZStack(alignment: .topLeading) {
                 Theme.background
 
                 if model.sessions.isEmpty {
                     emptyState.frame(width: size.width, height: size.height)
+                        .task(id: model.recentPaths) {
+                            let paths = model.recentPaths
+                            recentFolders = await Task.detached(priority: .userInitiated) {
+                                Self.existingFolders(paths)
+                            }.value
+                        }
                 } else {
                     // Debajo de las terminales: un clic en el margen da el foco al panel.
-                    ForEach(panes(layout)) { pane in
+                    ForEach(paneList) { pane in
                         paneHitArea(pane)
                     }
 
-                    ForEach(panes(layout)) { pane in
+                    ForEach(paneList) { pane in
                         paneChrome(pane)
                     }
 
                     ForEach(model.sessions) { session in
                         if let terminal = session.terminal {
-                            terminalView(session, terminal: terminal, layout: layout, hiddenArea: CGRect(origin: .zero, size: size))
+                            terminalView(session, terminal: terminal, pane: paneBySession[session.id], hiddenArea: CGRect(origin: .zero, size: size))
                         }
                     }
 
                     ForEach(model.sessions) { session in
                         if let aux = session.auxTerminal {
-                            auxTerminalView(session, terminal: aux, layout: layout, hiddenArea: CGRect(origin: .zero, size: size))
+                            auxTerminalView(session, terminal: aux, pane: paneBySession[session.id], hiddenArea: CGRect(origin: .zero, size: size))
                         }
                     }
 
-                    ForEach(panes(layout)) { pane in
+                    ForEach(paneList) { pane in
                         paneOverlay(pane)
                     }
 
-                    ForEach(panes(layout)) { pane in
+                    ForEach(paneList) { pane in
                         if !pane.session.folderMissing, let aux = Self.areas(pane.content, pane.session).aux {
                             auxHeader(pane, area: aux)
                         }
@@ -90,7 +102,7 @@ struct PaneArea: View {
                             .zIndex(3.5)
                     }
 
-                    if window.findOpen, let pane = panes(layout).first(where: \.isFocused),
+                    if window.findOpen, let pane = paneList.first(where: \.isFocused),
                        let target = findTarget(pane) {
                         FindBar(terminal: target.terminal, window: window, onClose: actions.closeFind)
                             // Otra sesión u otro panel: barra nueva. Al pasar el teclado de una
@@ -218,8 +230,7 @@ struct PaneArea: View {
     // MARK: Terminales
 
     @ViewBuilder
-    private func terminalView(_ session: SessionModel, terminal: TerminalSession, layout: Layout, hiddenArea: CGRect) -> some View {
-        let pane = panes(layout).first { $0.session.id == session.id }
+    private func terminalView(_ session: SessionModel, terminal: TerminalSession, pane: Pane?, hiddenArea: CGRect) -> some View {
         let isVisible = pane != nil
         // Las ocultas tienen siempre el tamaño de la zona entera (sin dividir ni cabecera),
         // así que dividir o cambiar de sesión no redimensiona su PTY.
@@ -253,8 +264,7 @@ struct PaneArea: View {
 
     /// Shell auxiliar (⌘J): debajo de Claude Code en el panel de su sesión; oculta, viva.
     @ViewBuilder
-    private func auxTerminalView(_ session: SessionModel, terminal: TerminalSession, layout: Layout, hiddenArea: CGRect) -> some View {
-        let pane = panes(layout).first { $0.session.id == session.id }
+    private func auxTerminalView(_ session: SessionModel, terminal: TerminalSession, pane: Pane?, hiddenArea: CGRect) -> some View {
         let auxArea = pane.flatMap { Self.areas($0.content, session).aux }
         let isVisible = auxArea != nil
         let rect: CGRect = {
@@ -350,7 +360,8 @@ struct PaneArea: View {
         ZStack(alignment: .topLeading) {
             // La línea entre paneles la pinta `SplitResizeHandle`.
             if pane.showsHeader {
-                PaneHeader(session: pane.session, colorIndex: model.colorIndex(for: pane.session.id)) {
+                PaneHeader(session: pane.session, title: model.rowTitle(for: pane.session.id),
+                           colorIndex: model.colorIndex(for: pane.session.id)) {
                     actions.closePane(pane.id)
                 }
                     .frame(height: Theme.paneHeaderHeight)
@@ -403,11 +414,11 @@ struct PaneArea: View {
         }
     }
 
-    /// Hasta 6 carpetas recientes que siguen existiendo en disco.
-    private var recentFolders: [String] {
+    /// Hasta 6 de `paths` que siguen siendo carpetas en disco.
+    private nonisolated static func existingFolders(_ paths: [String]) -> [String] {
         let fm = FileManager.default
         // `lazy`: solo se miran en disco las rutas hasta reunir las seis que se pintan.
-        return Array(model.recentPaths.lazy.filter { path in
+        return Array(paths.lazy.filter { path in
             var isDirectory: ObjCBool = false
             return fm.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
         }.prefix(6))
@@ -497,6 +508,8 @@ private struct RecentFolderRow: View {
 /// Cabecera fina de cada panel en pantalla dividida.
 private struct PaneHeader: View {
     let session: SessionModel
+    /// El mismo título que su fila de la barra (`AppModel.rowTitle(for:)`).
+    let title: String
     /// Color elegido para el avatar; `nil` es el automático.
     var colorIndex: Int? = nil
     /// Quita este panel de la pantalla dividida (la sesión sigue abierta).
@@ -512,7 +525,7 @@ private struct PaneHeader: View {
             HStack(spacing: 8) {
                 StatusDot(color: style.dot)
                 SessionAvatarView(name: session.displayName, kind: session.kind, size: 14, colorIndex: colorIndex)
-                Text(session.displayName)
+                Text(title)
                     .font(Theme.chrome(12, .medium))
                     .lineLimit(1)
                 if let branch = session.git?.branch {

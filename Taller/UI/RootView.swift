@@ -68,6 +68,7 @@ struct RootView: View {
         HStack(spacing: 0) {
             if !window.sidebarCollapsed {
                 SidebarView(model: model, actions: actions, player: player)
+                    .environment(\.windowIsOnScreen, window.isOnScreen)
                     .frame(width: window.sidebarWidth)
                     .overlay(alignment: .trailing) {
                         Rectangle().fill(Theme.border).frame(width: 1)
@@ -101,7 +102,7 @@ struct RootView: View {
                             ? proxy.size.width - ChangesPanel.width - 1
                             : proxy.size.width
                         // Por layout (no offset) para que el área de soltar y lo que se ve coincidan.
-                        SplitDropOverlay(session: dragged, actions: actions)
+                        SplitDropOverlay(session: dragged, title: model.rowTitle(for: dragged.id), actions: actions)
                             .frame(width: max(0, width), height: max(0, proxy.size.height - Theme.toolbarHeight - 1))
                             .padding(.top, Theme.toolbarHeight + 1)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
