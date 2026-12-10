@@ -38,7 +38,39 @@ struct NewSessionPalette: View {
     /// Repositorios por debajo de la raíz; `nil` hasta que se buscan, al escribir por primera vez.
     @State var found: [FoundRepo]?
     @State var wantsScan = false
+    /// Texto normalizado (nombre, ruta relativa y rama) de cada repositorio de `found`, por
+    /// ruta: se prepara al terminar la búsqueda y no en cada tecla.
+    @State var foundHaystacks: [String: String] = [:]
+    /// Filas ya calculadas (`refreshEntries`): el cuerpo y el teclado las leen sin recalcular.
+    @State var lists = EntryLists()
+    /// Tras moverse con el teclado, la lista se desplaza bajo el ratón quieto: mientras tanto
+    /// el `onHover` de la fila que pasa por debajo no cambia el resaltado.
+    @State var ignoreHoverUntil = Date.distantPast
     @FocusState var fieldFocused: Bool
+
+    struct EntryLists {
+        var recent: [Entry] = []
+        var folders: [Entry] = []
+        var found: [Entry] = []
+        var moreFound = false
+        var other: [Entry] = []
+        var all: [Entry] = []
+        var index: [String: Int] = [:]
+    }
+
+    /// Lo que cambia las filas sin ser el texto (que se trata aparte, porque además resalta la primera).
+    struct EntriesInput: Equatable {
+        var loaded: Bool
+        var expanded: Set<String>
+        var listed: Set<String>
+        var found: Int?
+        var branches: Int
+    }
+
+    var entriesInput: EntriesInput {
+        EntriesInput(loaded: loaded, expanded: expanded, listed: Set(children.keys),
+                     found: found?.count, branches: branches.count)
+    }
 
     static let otherTitle = "Otra carpeta…"
     /// Filas de repositorios encontrados que se pintan como mucho.
@@ -80,7 +112,7 @@ struct NewSessionPalette: View {
 
     func key(_ path: String) -> String { keys[path] ?? path }
 
-    var recentEntries: [Entry] {
+    private var recentEntries: [Entry] {
         recents.filter(matches).map { .folder($0, key: key($0.path), place: .recent) }
     }
 
@@ -89,7 +121,7 @@ struct NewSessionPalette: View {
     }
 
     /// Navegando, el árbol; buscando, el primer nivel filtrado como una lista plana.
-    var folderEntries: [Entry] {
+    private var folderEntries: [Entry] {
         if browsing {
             return treeRows.map { .folder($0.folder, key: key($0.folder.path), place: .tree($0)) }
         }
@@ -103,13 +135,15 @@ struct NewSessionPalette: View {
 
     /// Repositorios de más adentro que coinciden con el texto (nombre, ruta relativa o rama),
     /// sin los que ya salen en recientes. `more` si hay más de los que se pintan.
-    var foundMatches: (entries: [Entry], more: Bool) {
+    private var foundMatches: (entries: [Entry], more: Bool) {
         guard !browsing, let found else { return ([], false) }
         let recentKeys = Set(recents.map { key($0.path) })
+        let tokens = PaletteSearch.tokens(query)
         let matching = found.lazy.filter { repo in
             repo.depth > 1
                 && !recentKeys.contains(key(repo.folder.path))
-                && PaletteSearch.matches(query, fields: [repo.folder.name, repo.parent, branches[repo.folder.path] ?? ""])
+                && PaletteSearch.matches(tokens: tokens, haystack: foundHaystacks[repo.folder.path]
+                    ?? PaletteSearch.haystack([repo.folder.name, repo.parent, branches[repo.folder.path] ?? ""]))
         }
         let shown = Array(matching.prefix(Self.foundLimit + 1))
         let entries = shown.prefix(Self.foundLimit).map { repo in
@@ -118,14 +152,25 @@ struct NewSessionPalette: View {
         return (Array(entries), shown.count > Self.foundLimit)
     }
 
-    var otherEntries: [Entry] {
+    private var otherEntries: [Entry] {
         PaletteSearch.matches(query, fields: [Self.otherTitle, "finder", "carpeta"]) ? [.other] : []
     }
 
-    var entries: [Entry] { recentEntries + folderEntries + foundMatches.entries + otherEntries }
+    var entries: [Entry] { lists.all }
 
-    var highlightedIndex: Int? {
-        highlightedID.flatMap { id in entries.firstIndex { $0.id == id } }
+    var highlightedIndex: Int? { highlightedID.flatMap { lists.index[$0] } }
+
+    /// Recalcula las filas. Se llama cuando cambia lo que las forma (`entriesInput`, el texto)
+    /// y no en cada pintado.
+    func refreshEntries() {
+        var l = EntryLists()
+        l.recent = recentEntries
+        l.folders = folderEntries
+        (l.found, l.moreFound) = foundMatches
+        l.other = otherEntries
+        l.all = l.recent + l.folders + l.found + l.other
+        for (i, e) in l.all.enumerated() where l.index[e.id] == nil { l.index[e.id] = i }
+        lists = l
     }
 
     func openCount(_ key: String) -> Int { openCounts[key] ?? 0 }
@@ -155,8 +200,10 @@ struct NewSessionPalette: View {
         .onDisappear { keyMonitor.stop() }
         .task { await load() }
         .task(id: wantsScan) { await scan() }
+        .onChange(of: entriesInput) { refreshEntries() }
         .onChange(of: query) { _, new in
             if !new.isEmpty { wantsScan = true }
+            refreshEntries()
             highlightedID = entries.first?.id
         }
     }
@@ -167,8 +214,10 @@ struct NewSessionPalette: View {
         let list = entries
         switch key {
         case .up:
+            ignoreHoverUntil = Date().addingTimeInterval(0.4)
             highlightedID = PaletteSearch.step(from: highlightedIndex, by: -1, count: list.count).map { list[$0].id }
         case .down:
+            ignoreHoverUntil = Date().addingTimeInterval(0.4)
             highlightedID = PaletteSearch.step(from: highlightedIndex, by: 1, count: list.count).map { list[$0].id }
         case .enter:
             // Hasta que carguen las carpetas no se abre nada: un ↵ rápido no debe caer en "Otra carpeta…".

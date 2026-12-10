@@ -49,6 +49,23 @@ public enum PaletteSearch {
         return now.first(where: canFallBack)
     }
 
+    /// El texto buscado, partido en palabras y normalizado una vez para muchas comprobaciones.
+    public static func tokens(_ query: String) -> [Substring] {
+        normalize(query).split(whereSeparator: \.isWhitespace)
+    }
+
+    /// Los campos de una fila normalizados y juntos, para guardarlos y no repetirlo en cada tecla.
+    /// Separados por un salto de línea, que ninguna palabra buscada puede contener: buscar en
+    /// el conjunto equivale a buscar en cada campo.
+    public static func haystack(_ fields: [String]) -> String {
+        fields.map(normalize).joined(separator: "\n")
+    }
+
+    /// Como `matches(_:fields:)` con `tokens(_:)` y `haystack(_:)` ya calculados.
+    public static func matches(tokens: [Substring], haystack: String) -> Bool {
+        tokens.allSatisfy { haystack.contains($0) }
+    }
+
     private static func normalize(_ s: String) -> String {
         s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }

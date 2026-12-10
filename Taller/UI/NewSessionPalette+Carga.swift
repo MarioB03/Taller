@@ -43,10 +43,13 @@ extension NewSessionPalette {
         guard !Task.isCancelled else { return }
         recents = result.recents
         folders = result.folders
-        branches = result.branches
+        // Mezcla, no sustituye: si el escaneo de repos (`scan`) o un despliegue terminaron antes,
+        // sus ramas y claves se perderían.
+        branches.merge(result.branches) { _, new in new }
         openCounts = result.counts
-        keys = result.keys
+        keys.merge(result.keys) { _, new in new }
         loaded = true
+        refreshEntries()
         if highlightedIndex == nil { highlightedID = entries.first?.id }
     }
 
@@ -72,7 +75,12 @@ extension NewSessionPalette {
         guard !Task.isCancelled else { return }
         branches.merge(result.branches) { _, new in new }
         keys.merge(result.keys) { _, new in new }
+        // Normalizado una vez aquí; luego cada tecla solo busca dentro.
+        foundHaystacks = Dictionary(result.repos.map { repo in
+            (repo.folder.path, PaletteSearch.haystack([repo.folder.name, repo.parent, branches[repo.folder.path] ?? ""]))
+        }) { first, _ in first }
         found = result.repos
+        refreshEntries()
         // Las filas nuevas van debajo de las que ya había: el resaltado solo se pone si no había.
         if highlightedIndex == nil { highlightedID = entries.first?.id }
     }

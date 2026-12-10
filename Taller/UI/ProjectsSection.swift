@@ -23,6 +23,10 @@ final class ProjectsTreeModel {
     /// Cambia con la raíz: lo que llegue de una lectura de la raíz anterior se descarta.
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var openCountsTask: Task<Void, Never>?
+    /// Última lectura pedida de cada carpeta: si dos se solapan (abrir, plegar y volver a abrir
+    /// deprisa), la que acaba tarde no pisa a la más nueva con una lista vieja.
+    @ObservationIgnored private var requested: [String: Int] = [:]
+    @ObservationIgnored private var requestCounter = 0
 
     var rows: [FolderTreeRow] {
         FolderTree.rows(roots: roots, children: children, expanded: expanded)
@@ -80,12 +84,16 @@ final class ProjectsTreeModel {
     private func reload(_ paths: [String]) {
         guard let root else { return }
         let generation = generation
+        requestCounter += 1
+        let request = requestCounter
+        for path in paths { requested[path] = request }
         Task {
             let levels = await Task.detached(priority: .userInitiated) {
                 paths.map { ($0, FolderTree.level(atPath: $0)) }
             }.value
             guard generation == self.generation else { return }
-            for (path, level) in levels {
+            for (path, level) in levels where self.requested[path] == request {
+                self.requested[path] = nil
                 if path == root.path {
                     roots = level.folders
                     loaded = true

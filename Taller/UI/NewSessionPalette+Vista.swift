@@ -77,7 +77,8 @@ extension NewSessionPalette {
 
     @ViewBuilder
     var list: some View {
-        let recent = recentEntries, others = folderEntries, deeper = foundMatches, extra = otherEntries
+        let recent = lists.recent, others = lists.folders, extra = lists.other
+        let deeper = (entries: lists.found, more: lists.moreFound)
         VStack(alignment: .leading, spacing: 0) {
             if !recent.isEmpty {
                 sectionTitle("Recientes")
@@ -143,7 +144,10 @@ extension NewSessionPalette {
         }
         .background(isHighlighted ? Theme.paletteHighlight : Color.clear, in: RoundedRectangle(cornerRadius: 8))
         .id(entry.id)
-        .onHover { inside in if inside { highlightedID = entry.id } }
+        .onHover { inside in
+            guard inside, Date() >= ignoreHoverUntil else { return }
+            highlightedID = entry.id
+        }
     }
 
     static func treeRow(_ entry: Entry) -> FolderTreeRow? {
