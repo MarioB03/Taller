@@ -148,11 +148,16 @@ certificado; `install.sh` lo usa si lo tienes y, si no, deja la firma ad-hoc de 
   sesión lo dice en vez de "Pensando", y el % de contexto se actualiza al terminar.
 - **Argumentos por repo**: clic derecho en una sesión › *Argumentos de Claude Code…* (p. ej.
   `--model opus`). Se añaden tal cual a la orden `claude` y se aplican la próxima vez que se abra.
-- **Contexto**: la barra superior muestra el % de la ventana de contexto que ocupa la
-  conversación, en amarillo desde el 50 %, naranja desde el 70 % y rojo desde el 85 %; desde el
-  70 % también sale en la fila de la barra lateral. La ayuda da el desglose de tokens (entrada,
-  salida, caché). Se lee del transcript local de Claude Code, solo lectura. La ventana (200k o 1M)
-  se elige en Ajustes; si una conversación pasa de 200k se cuenta sobre 1M.
+- **Contexto**: la barra superior y la fila de la sesión muestran el % de la ventana de contexto
+  que ocupa la conversación, en amarillo desde el 50 %, naranja desde el 70 % y rojo desde el
+  85 %. Es el mismo % que Claude Code da a su statusline (`context_window.used_percentage`), que
+  ya cuenta con la ventana de auto-compactado (también con `"autoCompactWindow": "auto"`): para
+  recibirlo, Taller pone en sus sesiones su propia statusline, que se lo pasa a la app y después
+  ejecuta la tuya (la del proyecto o la de `~/.claude/settings.json`, con el mismo JSON), así que
+  en la terminal se ve igual; sin statusline propia no sale nada. Hasta que llega ese dato, o con
+  versiones antiguas de Claude Code, Taller lo calcula con los tokens del transcript local (solo
+  lectura) sobre la ventana de Ajustes (200k o 1M; si una conversación pasa de 200k se cuenta
+  sobre 1M). La ayuda da el desglose de tokens (entrada, salida, caché).
   Desde el 70 % ese chip es un menú: *Compactar* (`/compact`) y, desde el 85 %, *Guardar un
   handoff* (`/handoff`, si tienes esa skill u orden en `~/.claude`) y *Empezar conversación nueva*
   (`/clear`, pide confirmación).

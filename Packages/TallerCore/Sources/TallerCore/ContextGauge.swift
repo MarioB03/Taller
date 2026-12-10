@@ -33,16 +33,23 @@ public struct ContextGauge: Equatable, Sendable {
 
     public let context: Int
     public let window: Int
+    /// El % que da Claude Code a su statusline (`context_window.used_percentage`), si llegó: ya
+    /// cuenta con la ventana de auto-compactado, también con `"auto"`, que Taller no puede saber.
+    public let reportedPercent: Double?
 
     /// Si el contexto ya pasa de la ventana estándar, la conversación usa la ampliada.
-    public init(context: Int, window: Int = ContextGauge.standardWindow) {
+    public init(context: Int, window: Int = ContextGauge.standardWindow, reportedPercent: Double? = nil) {
         self.context = max(0, context)
         self.window = self.context > window ? max(window, Self.extendedWindow) : max(1, window)
+        self.reportedPercent = reportedPercent
     }
 
-    /// Porcentaje entero, de 0 a 100, redondeado como el `used_percentage` de Claude Code.
+    /// Porcentaje entero, de 0 a 100. El de Claude Code, sin decimales (truncado, como lo
+    /// enseñan las statuslines, para que las dos cifras coincidan); si no lo hay, el calculado,
+    /// redondeado.
     public var percent: Int {
-        min(100, Int((Double(context) / Double(window) * 100).rounded()))
+        let value = reportedPercent.map { $0.rounded(.down) } ?? (Double(context) / Double(window) * 100).rounded()
+        return min(100, max(0, Int(value)))
     }
 
     public var level: Level {

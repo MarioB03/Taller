@@ -327,7 +327,11 @@ final class AppModel {
 
         let hookPath = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/taller-hook").path
         do {
-            try ClaudeSettings.writeSessionSettings(hookPath: hookPath, to: supportURL.appendingPathComponent("claude-settings.json"))
+            // Solo lectura de ~/.claude: el padding y el intervalo de la statusline del usuario.
+            let userStatusLine = StatusLineRelay.config(
+                settings: try? Data(contentsOf: CompactWindow.userSettingsURL))
+            try ClaudeSettings.writeSessionSettings(hookPath: hookPath, userStatusLine: userStatusLine,
+                                                    to: supportURL.appendingPathComponent("claude-settings.json"))
         } catch {
             AppLog.error("No se pudo escribir claude-settings.json: \(error.localizedDescription)", category: "AppModel")
         }

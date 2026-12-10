@@ -74,6 +74,7 @@ extension AppModel {
             s.contextTokens = nil
             s.conversationTitle = nil
             s.lastPrompt = nil
+            s.reportedContextPercent = nil
         }
 
         switch event {
@@ -104,6 +105,9 @@ extension AppModel {
         case .postCompact:
             // El contexto acaba de bajar: el chip de % lo refleja sin esperar al `Stop`.
             refreshUsage(id)
+        case .statusLine(let percent):
+            // Un JSON sin el dato (Claude Code antiguo, aún sin respuesta) no borra el último.
+            if let percent, s.reportedContextPercent != percent { s.reportedContextPercent = percent }
         default:
             break
         }

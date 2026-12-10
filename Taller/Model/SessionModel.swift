@@ -60,8 +60,13 @@ final class SessionModel: Identifiable {
     var contextTokens: Int?
     /// Contexto respecto a la ventana del modelo; `nil` sin datos de tokens.
     var contextGauge: ContextGauge? {
-        contextTokens.map { ContextGauge(context: $0, window: compactWindow ?? Self.contextWindow) }
+        guard contextTokens != nil || reportedContextPercent != nil else { return nil }
+        return ContextGauge(context: contextTokens ?? 0, window: compactWindow ?? Self.contextWindow,
+                            reportedPercent: reportedContextPercent)
     }
+    /// % de contexto que Claude Code pasó a la statusline de Taller (`StatusLineRelay`); manda
+    /// sobre el calculado. `nil` hasta la primera vez y al cambiar de conversación.
+    var reportedContextPercent: Double?
     /// Ventana de auto-compactado de Claude Code para el modelo de la conversación (de
     /// `~/.claude/settings.json`); `nil` si no hay: se usa la de Ajustes.
     var compactWindow: Int?

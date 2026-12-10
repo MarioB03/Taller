@@ -1,7 +1,7 @@
 import Foundation
 
 /// Genera el fichero de settings que se pasa a `claude --settings`
-/// para registrar los hooks de Taller.
+/// para registrar los hooks y la statusline de Taller.
 public enum ClaudeSettings {
     public static let hookEvents = [
         "SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Notification", "Stop",
@@ -10,7 +10,9 @@ public enum ClaudeSettings {
 
     private static let eventsWithMatcher: Set<String> = ["PreToolUse", "PostToolUse"]
 
-    public static func tallerHooks(hookPath: String) -> [String: Any] {
+    /// Hooks de Taller y su statusline (`StatusLineRelay`), que copia el `padding` y el
+    /// `refreshInterval` de la statusline del usuario, si tiene.
+    public static func tallerHooks(hookPath: String, userStatusLine: StatusLineRelay.Config? = nil) -> [String: Any] {
         let quoted = ShellQuote.quote(hookPath)
         var hooks: [String: Any] = [:]
         for event in hookEvents {
@@ -22,12 +24,18 @@ public enum ClaudeSettings {
             }
             hooks[event] = [entry]
         }
-        return ["hooks": hooks]
+        var statusLine: [String: Any] = [
+            "type": "command", "command": "\(quoted) \(StatusLineRelay.event)",
+        ]
+        if let padding = userStatusLine?.padding { statusLine["padding"] = padding }
+        if let interval = userStatusLine?.refreshInterval { statusLine["refreshInterval"] = interval }
+        return ["hooks": hooks, "statusLine": statusLine]
     }
 
-    public static func writeSessionSettings(hookPath: String, to url: URL) throws {
+    public static func writeSessionSettings(hookPath: String, userStatusLine: StatusLineRelay.Config? = nil,
+                                            to url: URL) throws {
         let data = try JSONSerialization.data(
-            withJSONObject: tallerHooks(hookPath: hookPath),
+            withJSONObject: tallerHooks(hookPath: hookPath, userStatusLine: userStatusLine),
             options: [.prettyPrinted, .sortedKeys]
         )
         try FileManager.default.createDirectory(
