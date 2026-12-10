@@ -141,7 +141,10 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 ## Contexto y tokens
 
 - [ ] La barra superior muestra el % de contexto: amarillo desde el 50 %, naranja desde el 70 %, rojo desde el 85 %.
-- [ ] Desde el 70 % también sale en la fila de la barra lateral.
+- [ ] El % de la fila y de la barra superior coincide con el «% context» de tu statusline (también con `"autoCompactWindow": "auto"`), y la ayuda dice «según Claude Code».
+- [ ] La statusline de Claude Code se ve igual que fuera de Taller (con la del usuario, la de un proyecto con `.claude/settings.json` propio, y sin ninguna: no sale nada).
+- [ ] Tras `/clear` el % vuelve a empezar; tras `/compact` baja.
+- [ ] Una sesión abierta antes de actualizar sigue con el % calculado hasta que se reabre.
 - [ ] La ayuda del % da el desglose de entrada, salida y caché.
 - [ ] Desde el 70 % el chip de la barra superior abre un menú con *Compactar*; al elegirlo se escribe `/compact` en Claude Code.
 - [ ] Desde el 85 % el menú añade *Guardar un handoff* (si existe la skill) y *Empezar conversación nueva*, que pide confirmación antes de enviar `/clear`.

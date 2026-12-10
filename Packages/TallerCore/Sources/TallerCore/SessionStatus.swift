@@ -68,6 +68,9 @@ public enum SessionStatus: Equatable, Sendable {
             if self == .claudeExited { return self }
             return .waiting(message: message)
 
+        case .statusLine:
+            return self
+
         case .processExited:
             return .claudeExited
         }

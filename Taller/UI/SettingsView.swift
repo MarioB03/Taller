@@ -165,7 +165,7 @@ private struct ClaudeSettingsTab: View {
             } header: {
                 Text("Contexto")
             } footer: {
-                SettingsFootnote("Solo si no hay autoCompactWindow en ~/.claude/settings.json. Avisa al 50, 70 y 85 %.")
+                SettingsFootnote("Normalmente el % lo da Claude Code, el mismo que su statusline. Esta ventana solo se usa hasta que llega ese dato o con versiones antiguas, y si no hay autoCompactWindow en ~/.claude/settings.json. Avisa al 50, 70 y 85 %.")
             }
 
             Section {

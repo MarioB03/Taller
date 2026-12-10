@@ -147,7 +147,11 @@ struct SessionToolbar: View {
     private func tokensChip(_ usage: TokenUsage, gauge: ContextGauge?) -> some View {
         var lines: [String] = []
         if let gauge {
-            lines.append("Contexto: \(gauge.percent) % (\(SessionText.tokens(gauge.context)) de \(SessionText.tokens(gauge.window))) · \(gauge.level.advice)")
+            // Con el % de Claude Code la ventana de Taller no cuenta: sería otra cifra.
+            let detail = gauge.reportedPercent == nil
+                ? "\(SessionText.tokens(gauge.context)) de \(SessionText.tokens(gauge.window))"
+                : "según Claude Code, \(SessionText.tokens(gauge.context)) tokens"
+            lines.append("Contexto: \(gauge.percent) % (\(detail)) · \(gauge.level.advice)")
         }
         lines += [
             "Tokens de esta conversación: \(SessionText.tokens(usage.total))",

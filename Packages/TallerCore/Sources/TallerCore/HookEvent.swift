@@ -71,6 +71,9 @@ public enum HookEvent: Equatable, Sendable {
     /// El turno terminó por un error de la API (límite de uso, autenticación…).
     case stopFailure(message: String)
     case processExited
+    /// Claude Code ha pasado el JSON a la statusline de Taller (`StatusLineRelay`): el % de
+    /// contexto que enseña él, si lo trae. No cambia el estado de la sesión.
+    case statusLine(usedPercentage: Double?)
 
     /// Devuelve `nil` si el evento es desconocido o el JSON está roto.
     public static func parse(event: String, payload: Data) -> HookEvent? {
@@ -90,6 +93,7 @@ public enum HookEvent: Equatable, Sendable {
             case "PreCompact": return .preCompact
             case "PostCompact": return .postCompact(manual: false)
             case "StopFailure": return .stopFailure(message: failureMessage(nil))
+            case StatusLineRelay.event: return .statusLine(usedPercentage: nil)
             default: return nil
             }
         }
@@ -136,6 +140,8 @@ public enum HookEvent: Equatable, Sendable {
             return .postCompact(manual: json["trigger"] as? String == "manual")
         case "StopFailure":
             return .stopFailure(message: failureMessage(json["error"] as? String))
+        case StatusLineRelay.event:
+            return .statusLine(usedPercentage: StatusLineRelay.usedPercentage(json))
         case "SessionEnd":
             // Claude Code ha terminado (p. ej. `/exit`) aunque la shell siga viva.
             // `/clear` también dispara SessionEnd, pero Claude Code sigue abierto.
