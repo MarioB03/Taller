@@ -45,7 +45,7 @@ Una PR por cambio. Si dos PRs tuyas tocan las mismas líneas, avísalo en la des
   release de GitHub (`v1.8`, `v1.9`…) y es lo que instala y actualiza la gente.
 
 Lo que entra en `develop` no le llega a nadie hasta la siguiente versión. Cómo se publica está en
-el README, en *Publicar una versión*.
+[docs/publicar.md](docs/publicar.md).
 
 ## Límites que no se negocian en una PR
 
