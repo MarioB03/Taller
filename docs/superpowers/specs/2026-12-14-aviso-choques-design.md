@@ -41,14 +41,15 @@ trabajo (otro worktree) o coordinarlo antes de perder nada.
   absoluta del `tool_input` (`file_path`, o `notebook_path`). Hoy `HookEvent` solo saca el nombre
   para la actividad; hay que exponer la ruta completa.
 - **De quién es un fichero.** Una sesión "tiene" un fichero desde que Claude lo edita hasta que:
-  deja de salir como cambiado en git (commit o descartado), la conversación cambia (`/clear`,
-  otra con `--resume`, `SessionStart` de proceso nuevo) o se cierra la sesión.
-- **Mismo repo.** Dos sesiones comparten repo si su árbol de trabajo es el mismo (misma raíz de
-  git, no el mismo `git-common-dir`): dos worktrees del mismo repo nunca chocan. Una sesión
-  abierta en una subcarpeta del repo cuenta con la raíz. Fuera de un repo git, la carpeta de la
-  sesión hace de raíz.
-- **Choque.** Una sesión edita un fichero que otra sesión del mismo árbol tiene. Ambas quedan
-  marcadas con ese fichero y la otra sesión.
+  git lo ha visto cambiado y luego deja de verlo (commit o descartado), la conversación cambia
+  (`/clear`, otra con `--resume`, `SessionStart` de proceso nuevo) o se cierra la sesión. Un
+  fichero nuevo sin seguimiento no sale en `git diff HEAD`: se queda tenido hasta que cambia la
+  conversación o se cierra la sesión.
+- **Mismo fichero.** Se compara la ruta absoluta normalizada (enlaces resueltos). Así dos
+  worktrees del mismo repo nunca chocan (rutas distintas), una sesión abierta en una subcarpeta
+  del repo choca con la de la raíz, y vale también fuera de un repo git.
+- **Choque.** Una sesión edita un fichero que otra sesión tiene. Ambas quedan marcadas con ese
+  fichero y la otra sesión.
 - **Qué se ve.** Marca discreta en naranja en la fila de cada sesión implicada; ayuda: "`AppModel.swift`
   también lo editó ACME2 · 2" (varios ficheros: el primero y "y N más"). Menú de la marca:
   *Ir a ACME2 · 2* y *Abrir en un worktree…* (la hoja de worktree que ya existe).
