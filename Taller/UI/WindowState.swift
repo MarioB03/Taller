@@ -9,9 +9,44 @@ final class WindowState {
 
     var focusedPane: Pane = .primary
     var paletteOpen = false
-    /// Panel de cambios (⌘⇧D) a la derecha, con la sesión con foco.
-    var changesOpen = false
+    /// Qué ocupa el hueco de la derecha: nada, el panel de cambios (⌘⇧D) o el visor de ficheros
+    /// (⌘clic en una ruta). Se excluyen: abrir uno cierra el otro.
+    enum RightPanel: Equatable { case none, changes, file }
+
+    var rightPanel: RightPanel = .none
+    /// Panel de cambios a la derecha, con la sesión con foco.
+    var changesOpen: Bool { rightPanel == .changes }
     @ObservationIgnored let changes = ChangesModel()
+    /// Un visor por sesión, como una pestaña de Warp: al cambiar de sesión se ve el suyo (o
+    /// ninguno). Se crea con el primer ⌘clic de la sesión y se quita al cerrarlo.
+    private(set) var fileViewers: [UUID: FileViewerModel] = [:]
+
+    func fileViewer(for session: UUID) -> FileViewerModel {
+        if let viewer = fileViewers[session] { return viewer }
+        let viewer = FileViewerModel()
+        fileViewers[session] = viewer
+        return viewer
+    }
+
+    func removeFileViewer(for session: UUID) {
+        fileViewers[session]?.stopWatching()
+        fileViewers[session] = nil
+    }
+
+    private static let fileViewerWidthKey = "fileViewerWidth"
+
+    /// Ancho del visor de ficheros, siempre dentro de `FileViewerWidth`. Se guarda en `UserDefaults`.
+    private(set) var fileViewerWidth: Double = {
+        let stored = UserDefaults.standard.double(forKey: WindowState.fileViewerWidthKey)
+        return stored > 0 ? FileViewerWidth.clamped(stored) : FileViewerWidth.standard
+    }()
+
+    func resizeFileViewer(to width: Double) {
+        let clamped = FileViewerWidth.clamped(width)
+        guard clamped != fileViewerWidth else { return }
+        fileViewerWidth = clamped
+        UserDefaults.standard.set(clamped, forKey: Self.fileViewerWidthKey)
+    }
     /// Buscador de ⌘N abierto. Al cerrarse, el selector vuelve a Claude Code: no se recuerda.
     var newSessionOpen = false {
         didSet { if !newSessionOpen { newSessionKind = .claude } }

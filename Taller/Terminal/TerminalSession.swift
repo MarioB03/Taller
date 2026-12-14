@@ -445,10 +445,13 @@ final class TallerTerminalView: LocalProcessTerminalView {
     /// salvo que el usuario lo configure; fish y algunos prompts sí.
     private var shellDirectory: TerminalLink.ShellDirectory = .unknown
 
-    func shellDirectoryReported(_ value: String?) {
+    private static var hostName: String {
         var buffer = [CChar](repeating: 0, count: Int(MAXHOSTNAMELEN) + 1)
-        let hostName = gethostname(&buffer, buffer.count - 1) == 0 ? String(cString: buffer) : ""
-        let directory = TerminalLink.shellDirectory(reported: value, hostName: hostName)
+        return gethostname(&buffer, buffer.count - 1) == 0 ? String(cString: buffer) : ""
+    }
+
+    func shellDirectoryReported(_ value: String?) {
+        let directory = TerminalLink.shellDirectory(reported: value, hostName: Self.hostName)
         guard directory != shellDirectory else { return }
         shellDirectory = directory
         invalidateLocalLinkResolution()
@@ -480,7 +483,18 @@ final class TallerTerminalView: LocalProcessTerminalView {
     }
 
     override func requestOpenLink(source: TerminalView, request: TerminalLinkRequest) {
-        // Las URL, los enlaces OSC 8 y lo que venga de otra máquina van por la política de
+        // Una URL `file://` a un fichero de esta máquina que existe va al visor como una ruta, sea
+        // un enlace OSC 8 (así escribe Claude Code las rutas) o una URL escrita tal cual.
+        // Si no existe (borrado, mal escrito) el visor lo dice, en lugar de que macOS dé un error.
+        if shellDirectory != .remote,
+           let path = TerminalLink.localFilePath(fromFileURL: request.link, hostName: Self.hostName) {
+            let resolved = TerminalLink.resolveFileURL(request.link, hostName: Self.hostName) {
+                FileManager.default.fileExists(atPath: $0)
+            }
+            show(resolved ?? TerminalLink.Resolved(path: path))
+            return
+        }
+        // Las demás URL, los enlaces OSC 8 y lo que venga de otra máquina van por la política de
         // SwiftTerm, que comprueba el destino y lo abre con NSWorkspace.
         guard !request.isExplicit, TerminalLink.isLocalPath(request.link), shellDirectory != .remote else {
             request.openDefault()
@@ -488,7 +502,16 @@ final class TallerTerminalView: LocalProcessTerminalView {
         }
         // Una ruta que no existe no es un enlace: el clic no hace nada.
         guard let file = localFile(for: request.link) else { return }
-        TerminalFileOpener.open(file)
+        show(file)
+    }
+
+    private func show(_ file: TerminalLink.Resolved) {
+        // ⌘⌥clic: editor externo o Finder, como siempre. ⌘clic: el visor de la derecha.
+        if NSApp.currentEvent?.modifierFlags.contains(.option) == true {
+            TerminalFileOpener.open(file)
+        } else {
+            TerminalFileOpener.show(file)
+        }
     }
 }
 

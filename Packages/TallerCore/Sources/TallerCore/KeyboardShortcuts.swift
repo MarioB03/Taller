@@ -49,7 +49,8 @@ public enum KeyboardShortcutCatalog {
             ShortcutItem(title: "Aumentar texto", keys: "⌘+"),
             ShortcutItem(title: "Reducir texto", keys: "⌘−"),
             ShortcutItem(title: "Tamaño real", keys: "⌘0"),
-            ShortcutItem(title: "Abrir una ruta", keys: "⌘-clic"),
+            ShortcutItem(title: "Ver una ruta en el panel", keys: "⌘-clic"),
+            ShortcutItem(title: "Abrir una ruta en el editor", keys: "⌘⌥-clic"),
             ShortcutItem(title: "Pegar imagen", keys: "⌘V"),
         ]),
         ShortcutGroup(title: "Ayuda", items: [
@@ -60,6 +61,17 @@ public enum KeyboardShortcutCatalog {
 }
 
 /// Límites del ancho de la barra lateral.
+/// Ancho del visor de ficheros (se arrastra su borde izquierdo).
+public enum FileViewerWidth {
+    public static let minimum = 300.0
+    public static let maximum = 1200.0
+    public static let standard = 480.0
+
+    public static func clamped(_ width: Double) -> Double {
+        min(max(width, minimum), maximum)
+    }
+}
+
 public enum SidebarWidth {
     public static let minimum = 220.0
     public static let maximum = 420.0

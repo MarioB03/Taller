@@ -132,4 +132,46 @@ import Testing
         #expect(directory("file://Mac-de-Ana.local/repo/mis%20notas") == .local("/repo/mis notas"))
         #expect(directory("file://servidor/home/ana") == .remote)
     }
+
+    // MARK: Enlaces OSC 8 a ficheros
+
+    /// Claude Code escribe las rutas de fichero como enlaces OSC 8 `file://`.
+    @Test func enlaceExplicitoAFicheroLocal() {
+        func path(_ link: String) -> String? {
+            TerminalLink.localFilePath(fromFileURL: link, hostName: "Mac-de-Ana.local")
+        }
+        #expect(path("file:///repo/notas.txt") == "/repo/notas.txt")
+        #expect(path("file://localhost/repo/notas.txt") == "/repo/notas.txt")
+        #expect(path("file://mac-de-ana/repo/mis%20notas.txt") == "/repo/mis notas.txt")
+        #expect(path("FILE:///repo/notas.txt") == "/repo/notas.txt")
+        #expect(path("file://servidor/home/ana/notas.txt") == nil)
+        #expect(path("https://example.com/notas.txt") == nil)
+        #expect(path("/repo/notas.txt") == nil)
+        #expect(path("file://") == nil)
+        #expect(path("") == nil)
+    }
+
+    /// Una URL `file://` con línea (`:42`, `#L42`) o con la puntuación de la frase pegada.
+    @Test func urlDeFicheroConLineaYPuntuacion() {
+        func resolve(_ link: String, existing: Set<String> = ["/repo/a.swift", "/repo/dir"]) -> TerminalLink.Resolved? {
+            TerminalLink.resolveFileURL(link, hostName: "Mac-de-Ana.local") { existing.contains($0) }
+        }
+        #expect(resolve("file:///repo/a.swift") == .init(path: "/repo/a.swift"))
+        #expect(resolve("file:///repo/a.swift:42") == .init(path: "/repo/a.swift", line: 42))
+        #expect(resolve("file:///repo/a.swift:42:7") == .init(path: "/repo/a.swift", line: 42, column: 7))
+        #expect(resolve("file:///repo/a.swift#L42") == .init(path: "/repo/a.swift", line: 42))
+        #expect(resolve("file:///repo/a.swift#L42-L50") == .init(path: "/repo/a.swift", line: 42))
+        #expect(resolve("file:///repo/a.swift#42") == .init(path: "/repo/a.swift", line: 42))
+        #expect(resolve("file:///repo/a.swift.") == .init(path: "/repo/a.swift"))
+        #expect(resolve("file:///repo/a.swift),") == .init(path: "/repo/a.swift"))
+        #expect(resolve("file:///repo/a.swift#L42.") == .init(path: "/repo/a.swift", line: 42))
+        #expect(resolve("file:///repo/dir/") == .init(path: "/repo/dir"))
+        #expect(resolve("file:///repo/mi%20a.swift", existing: ["/repo/mi a.swift"]) == .init(path: "/repo/mi a.swift"))
+        #expect(resolve("file:///repo/no.swift") == nil)
+        // Una URL es exacta: no se corta por sus espacios ni se le quita `a/`.
+        #expect(resolve("file:///repo/a.swift%20c.swift") == nil)
+        #expect(resolve("file:///a/repo/a.swift") == nil)
+        #expect(resolve("file://servidor/repo/a.swift") == nil)
+        #expect(resolve("https://example.com/a.swift") == nil)
+    }
 }

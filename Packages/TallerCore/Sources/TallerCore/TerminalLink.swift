@@ -197,4 +197,53 @@ public struct TerminalLink: Equatable, Sendable {
         }
         return .local(url.path)
     }
+
+    // MARK: Enlaces OSC 8 a ficheros
+
+    /// La ruta de una URL `file://` que apunta a esta máquina, sea un enlace OSC 8 (Claude Code
+    /// escribe así las rutas de fichero) o una URL escrita tal cual en la salida. `nil` si es otra
+    /// URL, una ruta sin esquema o un fichero de otra máquina.
+    public static func localFilePath(fromFileURL link: String, hostName: String) -> String? {
+        guard link.lowercased().hasPrefix("file:"),
+              case .local(let path) = shellDirectory(reported: link, hostName: hostName),
+              path.hasPrefix("/") else { return nil }
+        return path
+    }
+
+    /// El fichero o carpeta que nombra una URL `file://` de esta máquina, si existe. Entiende la
+    /// línea como `:42`, `:42:7` o `#L42` (también `#42` y `#L42-L50`) y quita la puntuación de
+    /// la frase que se quede pegada al final (`…a.swift.`), como con las rutas sin esquema.
+    public static func resolveFileURL(
+        _ link: String,
+        hostName: String,
+        exists: (String) -> Bool
+    ) -> Resolved? {
+        var text = Substring(link)
+        // Comillas, acentos graves y cierres sin abrir son de la frase, no de la URL (`(ver file:///a.txt)`).
+        let pairs: [Character: Character] = [")": "(", "]": "[", "}": "{", ">": "<"]
+        while let last = text.last {
+            if "'\"`".contains(last) || ".,;:!?".contains(last) {
+                text = text.dropLast()
+            } else if let open = pairs[last], text.filter({ $0 == open }).count < text.filter({ $0 == last }).count {
+                text = text.dropLast()
+            } else {
+                break
+            }
+        }
+        var fragmentLine: Int?
+        if let hash = text.lastIndex(of: "#") {
+            let fragment = text[text.index(after: hash)...]
+            let match = fragment.prefixMatch(of: /[Ll]?(\d+)/)
+            fragmentLine = match.flatMap { Int($0.1) }
+            text = text[..<hash]
+        }
+        guard let path = localFilePath(fromFileURL: String(text), hostName: hostName) else { return nil }
+        // Una URL es exacta: solo la ruta entera o sin su `:línea`, sin los recortes por espacios
+        // ni el `a/` de git que se prueban con el texto suelto de la terminal.
+        let readings = [TerminalLink(path: path)] + (splittingLocation(path).map { [$0] } ?? [])
+        guard let link = readings.first(where: { exists($0.path) }) else { return nil }
+        var resolved = Resolved(path: link.path, line: link.line, column: link.column)
+        if resolved.line == nil, let fragmentLine, fragmentLine > 0 { resolved.line = fragmentLine }
+        return resolved
+    }
 }

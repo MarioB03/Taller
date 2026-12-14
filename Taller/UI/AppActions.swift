@@ -61,6 +61,11 @@ struct AppActions {
 
     /// ⌘F: abre la barra de búsqueda del panel con foco (o le devuelve el foco si ya está).
     func openFind() {
+        // Con el foco en el texto del visor de ficheros, busca ahí (barra de macOS).
+        if let viewer = ViewerTextView.focused {
+            viewer.perform(.showFindInterface)
+            return
+        }
         guard windowIsVisible, focused?.terminal != nil else { return }
         dismissOverlays()
         if window.findOpen {
@@ -72,6 +77,10 @@ struct AppActions {
 
     /// ⌘G (más arriba) y ⌘⇧G (más abajo). Abre la barra si estaba cerrada.
     func findAgain(_ step: WindowState.FindStep) {
+        if let viewer = ViewerTextView.focused {
+            viewer.perform(step == .up ? .previousMatch : .nextMatch)
+            return
+        }
         guard windowIsVisible, focused?.terminal != nil else { return }
         if !window.findOpen {
             openFind()
@@ -394,11 +403,49 @@ struct AppActions {
         setChangesOpen(!window.changesOpen)
     }
 
-    /// Abre o cierra el panel de cambios deslizándolo desde la derecha.
+    /// Abre o cierra el panel de cambios deslizándolo desde la derecha. Abrirlo sustituye al
+    /// visor de ficheros; cerrarlo no toca el visor.
     func setChangesOpen(_ open: Bool) {
         guard window.changesOpen != open else { return }
+        setRightPanel(open ? .changes : .none)
+    }
+
+    /// ⌘clic en una ruta de la terminal: la enseña en el visor de la derecha (un fichero en su
+    /// línea, o el contenido de una carpeta), en lugar del panel de cambios si estaba abierto.
+    func showFile(_ file: TerminalLink.Resolved) {
+        showWindowIfHidden()
+        window.statsOpen = false
+        var isDirectory: ObjCBool = false
+        let exists = FileManager.default.fileExists(atPath: file.path, isDirectory: &isDirectory)
+        let location: FileLocation = exists && isDirectory.boolValue
+            ? .directory(path: file.path)
+            : .file(path: file.path, line: file.line)
+        guard let focused else { return }
+        // Los visores de sesiones ya cerradas sobran.
+        let alive = Set(model.sessions.map(\.id))
+        for id in window.fileViewers.keys where !alive.contains(id) { window.removeFileViewer(for: id) }
+        let viewer = window.fileViewer(for: focused.id)
+        viewer.baseDirectory = focused.record.path
+        viewer.open(location)
+        setRightPanel(.file)
+    }
+
+    /// Cierra lo que haya en el hueco de la derecha. El visor de la sesión con foco se olvida:
+    /// el siguiente ⌘clic empieza de cero.
+    func closeRightPanel() {
+        if window.rightPanel == .file, let focused { window.removeFileViewer(for: focused.id) }
+        setRightPanel(.none)
+    }
+
+    private func setRightPanel(_ panel: WindowState.RightPanel) {
+        guard window.rightPanel != panel else { return }
         let window = window
-        animatePanels { window.changesOpen = open }
+        // Cambiar de un panel a otro no mueve el borde de las terminales: sin animación.
+        guard window.rightPanel == .none || panel == .none else {
+            window.rightPanel = panel
+            return
+        }
+        animatePanels { window.rightPanel = panel }
     }
 
     /// ⌃⌘S y el botón de la barra superior: pliega o despliega la barra lateral.
@@ -438,7 +485,7 @@ struct AppActions {
         showWindowIfHidden()
         dismissOverlays()
         window.findOpen = false
-        window.changesOpen = false
+        window.rightPanel = .none
         window.statsOpen = true
     }
 
