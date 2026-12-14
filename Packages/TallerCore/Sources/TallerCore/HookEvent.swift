@@ -30,6 +30,10 @@ public struct ParsedHook: Sendable {
     public let transcriptPath: String?
     /// `tool_name` de un `PreToolUse` o `PostToolUse`.
     public let toolName: String?
+    /// Ruta absoluta normalizada (`normalizedPath(_:)`) del fichero que Claude Code acaba de editar:
+    /// solo en `PostToolUse` de `editingTools` (no en `PreToolUse`: la edición aún puede denegarse
+    /// o fallar, y `PostToolUse` solo llega si salió bien). `nil` en el resto o con una ruta relativa.
+    public let editedFilePath: String?
 
     public init(_ envelope: HookEnvelope) {
         let json = (try? JSONSerialization.jsonObject(with: envelope.payload)) as? [String: Any]
@@ -37,6 +41,35 @@ public struct ParsedHook: Sendable {
         event = HookEvent.parse(event: envelope.event, json: json)
         transcriptPath = TranscriptUsageReader.transcriptPath(fromHookJSON: json)
         toolName = json?["tool_name"] as? String
+        editedFilePath = Self.editedFilePath(event: envelope.event, toolName: toolName,
+                                             input: json?["tool_input"] as? [String: Any])
+    }
+
+    /// Herramientas de edición y el campo de `tool_input` que lleva la ruta.
+    static let editingTools: [String: String] = [
+        "Edit": "file_path", "MultiEdit": "file_path", "Write": "file_path", "NotebookEdit": "notebook_path",
+    ]
+
+    private static func editedFilePath(event: String, toolName: String?, input: [String: Any]?) -> String? {
+        guard event == "PostToolUse", let toolName, let key = editingTools[toolName],
+              let path = input?[key] as? String, path.hasPrefix("/") else { return nil }
+        return normalizedPath(path)
+    }
+
+    /// Ruta absoluta estandarizada y con enlaces resueltos: así la misma ruta dicha por Claude Code
+    /// y por git (`/tmp` y `/private/tmp`, carpetas enlazadas) se compara igual. Toca el disco.
+    /// Los enlaces solo se resuelven en lo que existe: un fichero aún por crear (un `Write` nuevo)
+    /// se resuelve por su carpeta existente más cercana y se le añade el resto.
+    public static func normalizedPath(_ path: String) -> String {
+        var existing = URL(fileURLWithPath: path).standardizedFileURL
+        var rest: [String] = []
+        while existing.path != "/", !FileManager.default.fileExists(atPath: existing.path) {
+            rest.insert(existing.lastPathComponent, at: 0)
+            existing.deleteLastPathComponent()
+        }
+        var resolved = existing.resolvingSymlinksInPath()
+        for component in rest { resolved.appendPathComponent(component) }
+        return resolved.path
     }
 
     /// Herramientas de Claude Code que no tocan el árbol de trabajo: tras ellas git no cambia.

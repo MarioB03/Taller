@@ -77,6 +77,7 @@ extension AppModel {
         if let path = hook.transcriptPath,
            s.usageReader?.path != path {
             // Otra conversación (sesión nueva, `/clear`, `--resume` de otra): se empieza de cero.
+            fileClaims.release(id)
             s.usageReader = TranscriptUsageReader(path: path)
             s.tokenUsage = nil
             s.contextTokens = nil
@@ -104,6 +105,8 @@ extension AppModel {
         case .processExited:
             if s.recordKind == .claude { setClaudeWasRunning(false, id: id) }
         case .postToolUse:
+            // Después del cambio de conversación de arriba, que suelta lo de la anterior.
+            if let path = hook.editedFilePath { claimFile(path, by: id) }
             // Solo si la herramienta puede tocar el árbol y la sesión se ve: el resto se pone al
             // día con `Stop` o al seleccionarla. Son 4 o 5 procesos de git por herramienta.
             if hook.mayChangeWorkingTree, visibleIDs.contains(id) { refreshGit(id) }
@@ -127,6 +130,7 @@ extension AppModel {
     /// terminado): la sesión vuelve a ser una terminal, sin rastro de la conversación.
     func releaseHostedClaude(_ s: SessionModel) {
         guard s.hostsClaude else { return }
+        fileClaims.release(s.id)
         s.lastTool = nil
         s.toolsInFlight = 0
         setStatus(s, s.status.reduce(.processExited, now: Date()))
@@ -140,6 +144,16 @@ extension AppModel {
         s.reportedContextPercent = nil
         s.programInForeground = false
         updateDockBadge()
+    }
+
+    /// Claude Code de `id` ha editado `path`: se apunta y se avisa de los choques nuevos, uno por
+    /// pareja y fichero, a la sesión que acaba de editar con el nombre de la otra.
+    private func claimFile(_ path: String, by id: UUID) {
+        for notice in fileClaims.claim(path, by: id) {
+            guard let target = session(notice.session), session(notice.clash.other) != nil else { continue }
+            // El nombre de la otra como sale en la barra (nombre propio o rama), para encontrarla.
+            notifier.notifyClash(session: target, path: path, otherName: rowTitle(for: notice.clash.other))
+        }
     }
 
     /// La shell de la terminal ha terminado.

@@ -117,4 +117,25 @@ public enum SessionText {
     public static func diffSummary(added: Int, deleted: Int, files: Int) -> String {
         "+\(added) −\(deleted) · \(files) \(files == 1 ? "fichero" : "ficheros")"
     }
+
+    /// Ayuda de la marca de choque: el primer fichero (y cuántos más) y quién más los editó, en el
+    /// orden en que llegan. Vacío sin choques.
+    public static func clashHelp(_ clashes: [FileClash], name: (UUID) -> String) -> String {
+        guard let first = clashes.first else { return "" }
+        var paths: [String] = []
+        var others: [UUID] = []
+        for clash in clashes {
+            if !paths.contains(clash.path) { paths.append(clash.path) }
+            if !others.contains(clash.other) { others.append(clash.other) }
+        }
+        var files = (first.path as NSString).lastPathComponent
+        if paths.count > 1 { files += " y \(paths.count - 1) más" }
+        let names = others.map(name)
+        let who = names.count == 1
+            ? names[0]
+            : names.dropLast().joined(separator: ", ") + " y " + names[names.count - 1]
+        let pronoun = paths.count == 1 ? "lo" : "los"
+        let verb = names.count == 1 ? "editó" : "editaron"
+        return "\(files) también \(pronoun) \(verb) \(who)"
+    }
 }

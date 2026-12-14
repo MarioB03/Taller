@@ -19,26 +19,29 @@ struct GitInspectorTests {
         #expect(env["LC_ALL"] == "C")
     }
 
-    // MARK: parseShortstat
+    // MARK: parseNumstat y rev-parse
 
-    @Test func parseaTresFicheros() {
-        let r = GitInspector.parseShortstat(" 3 files changed, 65 insertions(+), 9 deletions(-)")
-        #expect(r == (3, 65, 9))
+    @Test func numstatSumaYDaRutas() {
+        let out = "10\t2\tSources/A.swift\u{0}-\t-\timg/logo.png\u{0}3\t0\tcon espacio ñ.md\u{0}"
+        let r = GitInspector.parseNumstat(out, root: "/repo")
+        #expect(r.files == 3 && r.added == 13 && r.deleted == 2)
+        #expect(r.paths == ["/repo/Sources/A.swift", "/repo/img/logo.png", "/repo/con espacio ñ.md"])
     }
 
-    @Test func parseaSoloInserciones() {
-        let r = GitInspector.parseShortstat(" 1 file changed, 1 insertion(+)")
-        #expect(r == (1, 1, 0))
+    @Test func numstatVacio() {
+        let r = GitInspector.parseNumstat("", root: "/repo")
+        #expect(r.files == 0 && r.added == 0 && r.deleted == 0 && r.paths.isEmpty)
     }
 
-    @Test func parseaSoloBorrados() {
-        let r = GitInspector.parseShortstat(" 1 file changed, 2 deletions(-)")
-        #expect(r == (1, 0, 2))
+    @Test func toplevelEsLaTerceraLinea() {
+        #expect(GitInspector.toplevel(revParseOutput: ".git\n.git\n/private/tmp/repo", in: "/tmp/repo")
+                == ParsedHook.normalizedPath("/tmp/repo"))
+        #expect(GitInspector.toplevel(revParseOutput: ".git\n.git", in: "/x") == nil)
     }
 
-    @Test func parseaVacio() {
-        let r = GitInspector.parseShortstat("")
-        #expect(r == (0, 0, 0))
+    @Test func commonDirConTresLineas() {
+        #expect(GitInspector.isLinkedWorktree(revParseOutput: ".git\n.git\n/r", in: "/r") == false)
+        #expect(GitInspector.commonDir(revParseOutput: "/r/.git\n/r/.git\n/r", in: "/r") == "/r/.git")
     }
 
     // MARK: integración
@@ -109,7 +112,9 @@ struct GitInspectorTests {
         try "uno\ncuatro\ntres\ncinco\n".write(to: file, atomically: true, encoding: .utf8)
         let info = await GitInspector.inspect(at: dir)
         let common = dir.appendingPathComponent(".git").resolvingSymlinksInPath().path
-        #expect(info == GitInfo(branch: "main", files: 1, added: 2, deleted: 1, commonDir: common))
+        let changed: Set<String> = [ParsedHook.normalizedPath(file.path)]
+        #expect(info == GitInfo(branch: "main", files: 1, added: 2, deleted: 1, commonDir: common,
+                                changedPaths: changed))
     }
 
     @Test func headSeparadoDevuelveShaCorto() async throws {

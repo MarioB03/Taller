@@ -114,6 +114,16 @@ struct SessionRow: View {
 
     @ViewBuilder
     private var contextMenuItems: some View {
+        // Choques: ir a la otra sesión (separar el trabajo en un worktree ya está más abajo).
+        let others = clashes.map(\.other).reduce(into: [UUID]()) { if !$0.contains($1) { $0.append($1) } }
+        if !others.isEmpty {
+            ForEach(others, id: \.self) { other in
+                if model.session(other) != nil {
+                    Button("Ir a \(model.rowTitle(for: other))") { actions.select(other) }
+                }
+            }
+            Divider()
+        }
         Button("Renombrar…") { actions.rename(session.id) }
         if moveUp != nil || moveDown != nil {
             Button("Mover arriba") { moveUp?() }.disabled(moveUp == nil)
@@ -184,6 +194,7 @@ struct SessionRow: View {
         if let prompt = SessionText.topic(title: nil, lastPrompt: session.lastPrompt) {
             lines.append("Último prompt: \(prompt)")
         }
+        if !clashes.isEmpty { lines.append(clashText) }
         return lines.joined(separator: "\n")
     }
 
@@ -241,6 +252,7 @@ struct SessionRow: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
             Spacer(minLength: 0)
+            clashMark
             gitMarks
             // El atajo solo se ve al pasar el ratón: así la lista no se llena de ⌘1…⌘9.
             if let shortcut {
@@ -250,6 +262,25 @@ struct SessionRow: View {
                     .fixedSize()
                     .opacity(hovering ? 1 : 0)
             }
+        }
+    }
+
+    /// Otras sesiones han editado ficheros que esta también tiene (`FileClaims`).
+    private var clashes: [FileClash] { model.fileClaims.clashes(for: session.id) }
+
+    private var clashText: String {
+        SessionText.clashHelp(clashes) { model.session($0) == nil ? "otra sesión" : model.rowTitle(for: $0) }
+    }
+
+    /// Triángulo naranja si hay choques; las acciones están en el menú contextual de la fila.
+    @ViewBuilder
+    private var clashMark: some View {
+        if !clashes.isEmpty {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(Theme.mono(11))
+                .foregroundStyle(Theme.attentionTitle)
+                .help(clashText)
+                .accessibilityLabel(clashText)
         }
     }
 

@@ -163,4 +163,35 @@ import Testing
         #expect(HookEvent.parse(event: "StopFailure", payload: data("{roto")) == .stopFailure(message: "La respuesta falló"))
         #expect(HookEvent.parse(event: "PreCompact", payload: data("{roto")) == .preCompact)
     }
+
+    // MARK: Fichero editado
+
+    private func hook(_ event: String, _ json: String) -> ParsedHook {
+        ParsedHook(HookEnvelope(tallerSessionID: UUID(), event: event, payload: data(json)))
+    }
+
+    @Test func editedFilePathEnEdicion() {
+        for tool in ["Edit", "MultiEdit", "Write"] {
+            let h = hook("PostToolUse", #"{"tool_name":"\#(tool)","tool_input":{"file_path":"/a/b/../c/X.swift"}}"#)
+            #expect(h.editedFilePath == "/a/c/X.swift")
+        }
+        let nb = hook("PostToolUse", #"{"tool_name":"NotebookEdit","tool_input":{"notebook_path":"/a/n.ipynb"}}"#)
+        #expect(nb.editedFilePath == "/a/n.ipynb")
+    }
+
+    @Test func editedFilePathNilFueraDeEdicion() {
+        #expect(hook("PostToolUse", #"{"tool_name":"Read","tool_input":{"file_path":"/a/X.swift"}}"#).editedFilePath == nil)
+        // Antes de ejecutarse puede denegarse o fallar: solo cuenta lo que ya se hizo.
+        #expect(hook("PreToolUse", #"{"tool_name":"Edit","tool_input":{"file_path":"/a/X.swift"}}"#).editedFilePath == nil)
+        #expect(hook("PostToolUse", #"{"tool_name":"Edit","tool_input":{"file_path":"relativo.swift"}}"#).editedFilePath == nil)
+        #expect(hook("PostToolUse", "{roto").editedFilePath == nil)
+    }
+
+    @Test func editedFilePathResuelveEnlaces() {
+        // /tmp es un enlace a /private/tmp en macOS: las dos formas tienen que dar la misma ruta.
+        let corta = hook("PostToolUse", #"{"tool_name":"Write","tool_input":{"file_path":"/tmp/x-choques.txt"}}"#)
+        let larga = hook("PostToolUse", #"{"tool_name":"Write","tool_input":{"file_path":"/private/tmp/x-choques.txt"}}"#)
+        #expect(corta.editedFilePath != nil)
+        #expect(corta.editedFilePath == larga.editedFilePath)
+    }
 }

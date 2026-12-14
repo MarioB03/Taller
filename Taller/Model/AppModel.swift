@@ -15,6 +15,8 @@ final class AppModel {
     private(set) var liveStatusAvailable = true
     /// Motivo técnico cuando `liveStatusAvailable` es `false`.
     private(set) var liveStatusIssue: String?
+    /// Ficheros que ha editado Claude Code en cada sesión, para marcar choques entre sesiones.
+    var fileClaims = FileClaims()
 
     /// Sesiones en el orden de la barra (`projectSections`, plegadas incluidas) y, al final, las
     /// que aún esperan su clave de proyecto. De él salen "Necesitan tu atención", ⌘K y el menú
@@ -598,6 +600,7 @@ final class AppModel {
         // Sus avisos ya no llevan a ningún sitio: los botones de un permiso no harían nada.
         setPendingPermission(s, nil)
         notifier.withdrawNotice(for: id)
+        fileClaims.release(id)
         s.terminal?.onProcessExit = nil
         s.terminal?.onKeypress = nil
         s.terminal?.terminate()
