@@ -132,4 +132,22 @@ import Testing
         #expect(directory("file://Mac-de-Ana.local/repo/mis%20notas") == .local("/repo/mis notas"))
         #expect(directory("file://servidor/home/ana") == .remote)
     }
+
+    // MARK: Enlaces OSC 8 a ficheros
+
+    /// Claude Code escribe las rutas de fichero como enlaces OSC 8 `file://`.
+    @Test func enlaceExplicitoAFicheroLocal() {
+        func path(_ link: String) -> String? {
+            TerminalLink.localFilePath(fromExplicitLink: link, hostName: "Mac-de-Ana.local")
+        }
+        #expect(path("file:///repo/notas.txt") == "/repo/notas.txt")
+        #expect(path("file://localhost/repo/notas.txt") == "/repo/notas.txt")
+        #expect(path("file://mac-de-ana/repo/mis%20notas.txt") == "/repo/mis notas.txt")
+        #expect(path("FILE:///repo/notas.txt") == "/repo/notas.txt")
+        #expect(path("file://servidor/home/ana/notas.txt") == nil)
+        #expect(path("https://example.com/notas.txt") == nil)
+        #expect(path("/repo/notas.txt") == nil)
+        #expect(path("file://") == nil)
+        #expect(path("") == nil)
+    }
 }

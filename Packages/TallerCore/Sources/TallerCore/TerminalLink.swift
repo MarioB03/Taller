@@ -197,4 +197,15 @@ public struct TerminalLink: Equatable, Sendable {
         }
         return .local(url.path)
     }
+
+    // MARK: Enlaces OSC 8 a ficheros
+
+    /// La ruta de un enlace OSC 8 `file://` que apunta a esta máquina (Claude Code escribe así las
+    /// rutas de fichero). `nil` si es otra URL, una ruta sin esquema o un fichero de otra máquina.
+    public static func localFilePath(fromExplicitLink link: String, hostName: String) -> String? {
+        guard link.lowercased().hasPrefix("file:"),
+              case .local(let path) = shellDirectory(reported: link, hostName: hostName),
+              path.hasPrefix("/") else { return nil }
+        return path
+    }
 }
