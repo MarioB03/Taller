@@ -193,9 +193,10 @@ struct PaneArea: View {
     }
 
     /// Claude Code se ha cerrado pero la shell sigue viva: se ofrece volver a abrirlo. Nunca en
-    /// una terminal, que no lo lanza.
+    /// una terminal, que no lo lanza. Tampoco con un programa delante (un `claude` abierto a mano).
     private static func canOpenClaude(_ session: SessionModel) -> Bool {
         session.kind == .claude && session.status == .claudeExited && !session.shellExited && session.terminal != nil
+            && !session.programInForeground
     }
 
     private static func showsBottomBar(_ session: SessionModel) -> Bool {

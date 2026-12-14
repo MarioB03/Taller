@@ -737,6 +737,15 @@ final class AppModel {
             // Esc en un diálogo de permiso lo deniega y corta el turno (no llega `Stop`).
             let dismisses = dismissesDialog && s.pendingPermission != nil
             self?.setStatus(s, s.status.keypress(now: Date(), dismissesPermission: dismisses))
+            // Claude Code cerrado: la tecla puede abrir (o cerrar) un programa a mano. El grupo en
+            // primer plano cambia un instante después del Enter.
+            if s.status == .claudeExited {
+                Task { [weak self, weak s] in
+                    try? await Task.sleep(for: .milliseconds(400))
+                    guard let self, let s else { return }
+                    self.refreshForegroundProgram(s)
+                }
+            }
         }
         terminal.onProcessExit = { [weak self] in
             self?.claudeExited(id)

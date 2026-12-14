@@ -134,6 +134,8 @@ extension AppModel {
         let old = s.status
         guard old != new else { return }
         s.status = new
+        // Al cerrarse Claude Code no queda nada delante hasta la próxima comprobación.
+        if s.programInForeground { s.programInForeground = false }
         switch (old, new) {
         case (.waiting, .waiting): break
         case (_, .waiting): s.waitingSince = Date()

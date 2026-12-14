@@ -12,6 +12,7 @@ extension AppModel {
                 guard let self else { return }
                 self.visibleIDs.forEach { self.refreshGit($0) }
                 self.detectVanishedClaude()
+                self.sessions.forEach { self.refreshForegroundProgram($0) }
             }
         })
         loops.append(Task { [weak self] in
@@ -52,6 +53,18 @@ extension AppModel {
             setPendingPermission(s, nil)
             setClaudeWasRunning(false, id: s.id)
         }
+    }
+
+    // MARK: Programa en primer plano
+
+    /// Con Claude Code cerrado (shell viva), mira si hay un programa delante de la shell. Un
+    /// `claude` escrito a mano no lleva el `--settings` de Taller y no manda hooks: sin esto la
+    /// barra "Claude Code se ha cerrado" seguiría a la vista con él abierto. Se llama en cada
+    /// vuelta del temporizador y poco después de cada tecla (Enter tras `claude` o `/exit`).
+    func refreshForegroundProgram(_ s: SessionModel) {
+        let busy = s.kind == .claude && s.status == .claudeExited && !s.shellExited
+            && s.terminal?.shellIsInForeground == false
+        if s.programInForeground != busy { s.programInForeground = busy }
     }
 
     // MARK: Git
