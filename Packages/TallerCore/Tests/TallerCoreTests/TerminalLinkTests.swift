@@ -138,7 +138,7 @@ import Testing
     /// Claude Code escribe las rutas de fichero como enlaces OSC 8 `file://`.
     @Test func enlaceExplicitoAFicheroLocal() {
         func path(_ link: String) -> String? {
-            TerminalLink.localFilePath(fromExplicitLink: link, hostName: "Mac-de-Ana.local")
+            TerminalLink.localFilePath(fromFileURL: link, hostName: "Mac-de-Ana.local")
         }
         #expect(path("file:///repo/notas.txt") == "/repo/notas.txt")
         #expect(path("file://localhost/repo/notas.txt") == "/repo/notas.txt")
