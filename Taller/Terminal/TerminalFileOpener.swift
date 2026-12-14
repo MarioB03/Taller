@@ -6,8 +6,19 @@ import TallerCore
 /// Nunca ejecuta lo que se pulsa: solo se abre lo que `FileOpenPolicy` da por texto, código o
 /// imagen; lo demás (ejecutables, scripts, `.app`, carpetas, enlaces simbólicos, tipos
 /// desconocidos) se señala en Finder. El texto de una terminal lo escribe cualquiera.
+extension Notification.Name {
+    /// ⌘clic en una ruta de una terminal: `object` es el `TerminalLink.Resolved`. La terminal no
+    /// conoce la ventana; `RootView` lo recoge y abre el visor de ficheros.
+    static let tallerShowFile = Notification.Name("TallerShowFile")
+}
+
 @MainActor
 enum TerminalFileOpener {
+    /// Pide a la ventana que enseñe el fichero o la carpeta en el visor de la derecha.
+    static func show(_ file: TerminalLink.Resolved) {
+        NotificationCenter.default.post(name: .tallerShowFile, object: file)
+    }
+
     static func open(_ file: TerminalLink.Resolved) {
         let url = URL(fileURLWithPath: file.path)
         guard FileOpenPolicy.action(forFileAt: url) == .open else {

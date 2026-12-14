@@ -488,7 +488,12 @@ final class TallerTerminalView: LocalProcessTerminalView {
         }
         // Una ruta que no existe no es un enlace: el clic no hace nada.
         guard let file = localFile(for: request.link) else { return }
-        TerminalFileOpener.open(file)
+        // ⌘⌥clic: editor externo o Finder, como siempre. ⌘clic: el visor de la derecha.
+        if NSApp.currentEvent?.modifierFlags.contains(.option) == true {
+            TerminalFileOpener.open(file)
+        } else {
+            TerminalFileOpener.show(file)
+        }
     }
 }
 

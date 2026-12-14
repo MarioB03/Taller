@@ -63,11 +63,27 @@ struct RootView: View {
         return .none
     }
 
-    private func changesPanel(_ session: SessionModel) -> some View {
+    /// Qué se pinta en el hueco de la derecha. El de cambios necesita sesión con foco; el visor no.
+    private enum RightContent { case changes(SessionModel), file }
+
+    private var rightContent: RightContent? {
+        switch window.rightPanel {
+        case .none: nil
+        case .changes: actions.focused.map(RightContent.changes)
+        case .file: .file
+        }
+    }
+
+    private func rightPanel(_ content: RightContent) -> some View {
         HStack(spacing: 0) {
             Rectangle().fill(Theme.border).frame(width: 1)
-            ChangesPanel(session: session, changes: window.changes) {
-                actions.setChangesOpen(false)
+            switch content {
+            case .changes(let session):
+                ChangesPanel(session: session, changes: window.changes) {
+                    actions.setChangesOpen(false)
+                }
+            case .file:
+                FileViewerPanel(viewer: window.fileViewer, onClose: actions.closeRightPanel)
             }
         }
     }
@@ -92,18 +108,18 @@ struct RootView: View {
             }
 
             GeometryReader { proxy in
-                let panelSession = window.changesOpen ? actions.focused : nil
+                let panel = rightContent
                 let beside = proxy.size.width - ChangesPanel.width - 1 >= Self.minimumPaneWidth
                 HStack(spacing: 0) {
                     mainColumn
-                    if let panelSession, beside {
-                        changesPanel(panelSession)
+                    if let panel, beside {
+                        rightPanel(panel)
                             .transition(.move(edge: .trailing).combined(with: .opacity))
                     }
                 }
                 .overlay(alignment: .trailing) {
-                    if let panelSession, !beside {
-                        changesPanel(panelSession)
+                    if let panel, !beside {
+                        rightPanel(panel)
                             .shadow(color: .black.opacity(0.12), radius: 2, x: -1)
                             .shadow(color: .black.opacity(0.28), radius: 18, x: -6)
                             .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -113,7 +129,7 @@ struct RootView: View {
                 // barra superior), por encima de Estadísticas y del panel de cambios superpuesto.
                 .overlay(alignment: .topLeading) {
                     if let dragged = actions.splitDropSession {
-                        let width = panelSession != nil && beside
+                        let width = panel != nil && beside
                             ? proxy.size.width - ChangesPanel.width - 1
                             : proxy.size.width
                         // Por layout (no offset) para que el área de soltar y lo que se ve coincidan.
@@ -161,6 +177,11 @@ struct RootView: View {
         }
         .onChange(of: window.isOnScreen, initial: true) { _, onScreen in
             player.setOnScreen(onScreen)
+        }
+        // ⌘clic en una ruta de una terminal (`TerminalFileOpener.show`).
+        .onReceive(NotificationCenter.default.publisher(for: .tallerShowFile)) { note in
+            guard let file = note.object as? TerminalLink.Resolved else { return }
+            actions.showFile(file)
         }
         .onChange(of: model.isSplit) { _, isSplit in
             if !isSplit { window.focusedPane = .primary }

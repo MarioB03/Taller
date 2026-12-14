@@ -1,7 +1,7 @@
 import Foundation
 
 /// Lo que enseña el visor de ficheros: un fichero (y la línea a la que saltar) o una carpeta.
-public enum FileLocation: Equatable, Sendable {
+public enum FileLocation: Hashable, Sendable {
     case file(path: String, line: Int?)
     case directory(path: String)
 
