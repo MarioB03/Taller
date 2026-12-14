@@ -9,9 +9,15 @@ final class WindowState {
 
     var focusedPane: Pane = .primary
     var paletteOpen = false
-    /// Panel de cambios (⌘⇧D) a la derecha, con la sesión con foco.
-    var changesOpen = false
+    /// Qué ocupa el hueco de la derecha: nada, el panel de cambios (⌘⇧D) o el visor de ficheros
+    /// (⌘clic en una ruta). Se excluyen: abrir uno cierra el otro.
+    enum RightPanel: Equatable { case none, changes, file }
+
+    var rightPanel: RightPanel = .none
+    /// Panel de cambios a la derecha, con la sesión con foco.
+    var changesOpen: Bool { rightPanel == .changes }
     @ObservationIgnored let changes = ChangesModel()
+    @ObservationIgnored let fileViewer = FileViewerModel()
     /// Buscador de ⌘N abierto. Al cerrarse, el selector vuelve a Claude Code: no se recuerda.
     var newSessionOpen = false {
         didSet { if !newSessionOpen { newSessionKind = .claude } }
