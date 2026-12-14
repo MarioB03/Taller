@@ -14,10 +14,13 @@ public struct GitInfo: Equatable, Sendable {
     /// Carpeta `.git` común del repo (la misma para el repo principal y sus worktrees): la clave
     /// para agrupar sesiones por repositorio. `nil` si no se pudo averiguar.
     public let commonDir: String?
+    /// Ficheros con cambios respecto a HEAD, en rutas absolutas normalizadas
+    /// (`ParsedHook.normalizedPath`). Sin los nuevos sin seguimiento. `nil` si no se supo.
+    public let changedPaths: Set<String>?
 
     public init(branch: String, files: Int, added: Int, deleted: Int,
                 ahead: Int? = nil, behind: Int? = nil, isLinkedWorktree: Bool = false,
-                commonDir: String? = nil) {
+                commonDir: String? = nil, changedPaths: Set<String>? = nil) {
         self.branch = branch
         self.files = files
         self.added = added
@@ -26,6 +29,7 @@ public struct GitInfo: Equatable, Sendable {
         self.behind = behind
         self.isLinkedWorktree = isLinkedWorktree
         self.commonDir = commonDir
+        self.changedPaths = changedPaths
     }
 }
 
@@ -51,16 +55,29 @@ public enum GitInspector {
     /// Tiempo máximo por invocación de git.
     static let timeout: TimeInterval = 3
 
-    /// Interpreta la salida de `git diff --shortstat` (en inglés, `LC_ALL=C`).
-    public static func parseShortstat(_ s: String) -> (files: Int, added: Int, deleted: Int) {
-        func number(before keyword: String) -> Int {
-            // Busca "<n> <keyword>" y devuelve n.
-            guard let range = s.range(of: keyword) else { return 0 }
-            let prefix = s[..<range.lowerBound].trimmingCharacters(in: .whitespaces)
-            let digits = prefix.reversed().prefix(while: { $0.isNumber })
-            return Int(String(digits.reversed())) ?? 0
+    /// Interpreta `git diff --numstat -z --no-renames`: "añadidas<tab>borradas<tab>ruta\0" por
+    /// fichero (un binario lleva `-` y cuenta como fichero sin líneas). Las rutas son relativas a
+    /// la raíz del repo y se devuelven absolutas sobre `root`, que ya viene normalizada.
+    public static func parseNumstat(_ s: String, root: String)
+        -> (files: Int, added: Int, deleted: Int, paths: Set<String>) {
+        var added = 0, deleted = 0
+        var paths: Set<String> = []
+        for record in s.split(separator: "\0", omittingEmptySubsequences: true) {
+            let fields = record.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false)
+            guard fields.count == 3, !fields[2].isEmpty else { continue }
+            added += Int(fields[0]) ?? 0
+            deleted += Int(fields[1]) ?? 0
+            paths.insert((root as NSString).appendingPathComponent(String(fields[2])))
         }
-        return (number(before: "file"), number(before: "insertion"), number(before: "deletion"))
+        return (paths.count, added, deleted, paths)
+    }
+
+    /// De la salida de `git rev-parse --git-dir --git-common-dir --show-toplevel`, la raíz del
+    /// árbol de trabajo normalizada. `nil` sin tercera línea (repo desnudo o salida rara).
+    public static func toplevel(revParseOutput s: String, in path: String) -> String? {
+        let lines = s.split(whereSeparator: \.isNewline).map(String.init)
+        guard lines.count >= 3 else { return nil }
+        return ParsedHook.normalizedPath(absolute(lines[2], in: path))
     }
 
     /// Interpreta `git rev-list --left-right --count @{upstream}...HEAD`: "por bajar<tab>por subir".
@@ -74,7 +91,7 @@ public enum GitInspector {
     /// worktree enlazado. Las relativas se resuelven respecto a la carpeta del repo.
     public static func isLinkedWorktree(revParseOutput s: String, in path: String) -> Bool {
         let lines = s.split(whereSeparator: \.isNewline).map(String.init)
-        guard lines.count == 2 else { return false }
+        guard lines.count >= 2 else { return false }
         return absolute(lines[0], in: path) != absolute(lines[1], in: path)
     }
 
@@ -88,7 +105,7 @@ public enum GitInspector {
     /// absoluta. `nil` si la salida no tiene dos líneas.
     public static func commonDir(revParseOutput s: String, in path: String) -> String? {
         let lines = s.split(whereSeparator: \.isNewline).map(String.init)
-        guard lines.count == 2 else { return nil }
+        guard lines.count >= 2 else { return nil }
         return absolute(lines[1], in: path)
     }
 
@@ -171,9 +188,11 @@ public enum GitInspector {
 
         var linked = false
         var common: String?
-        if case .ok(let out) = runGit(["-C", path, "rev-parse", "--git-dir", "--git-common-dir"]) {
+        var root: String?
+        if case .ok(let out) = runGit(["-C", path, "rev-parse", "--git-dir", "--git-common-dir", "--show-toplevel"]) {
             linked = isLinkedWorktree(revParseOutput: out, in: path)
             common = commonDir(revParseOutput: out, in: path)
+            root = toplevel(revParseOutput: out, in: path)
         }
 
         guard hasCommits else {
@@ -187,12 +206,15 @@ public enum GitInspector {
             counts = parseAheadBehind(out)
         }
 
-        switch runGit(["-C", path, "diff", "--shortstat", "HEAD"]) {
+        // `--numstat -z` en vez de `--shortstat`: mismos totales y, además, qué ficheros (rutas sin
+        // comillas aunque lleven espacios o tildes). `--no-renames`: una ruta por fichero.
+        switch runGit(["-C", path, "diff", "--numstat", "-z", "--no-renames", "HEAD"]) {
         case .ok(let out):
-            let stat = parseShortstat(out)
+            let stat = parseNumstat(out, root: root ?? path)
             return .repo(GitInfo(branch: branch, files: stat.files, added: stat.added, deleted: stat.deleted,
                                  ahead: counts?.ahead, behind: counts?.behind, isLinkedWorktree: linked,
-                                 commonDir: common))
+                                 commonDir: common,
+                                 changedPaths: root == nil ? nil : stat.paths))
         case .failed, .timedOut:
             // Es un repo (HEAD resolvió) pero el diff no salió: no hay dato nuevo.
             return .unavailable
