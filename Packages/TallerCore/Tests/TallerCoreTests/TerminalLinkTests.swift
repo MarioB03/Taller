@@ -150,4 +150,25 @@ import Testing
         #expect(path("file://") == nil)
         #expect(path("") == nil)
     }
+
+    /// Una URL `file://` con línea (`:42`, `#L42`) o con la puntuación de la frase pegada.
+    @Test func urlDeFicheroConLineaYPuntuacion() {
+        func resolve(_ link: String, existing: Set<String> = ["/repo/a.swift", "/repo/dir"]) -> TerminalLink.Resolved? {
+            TerminalLink.resolveFileURL(link, hostName: "Mac-de-Ana.local") { existing.contains($0) }
+        }
+        #expect(resolve("file:///repo/a.swift") == .init(path: "/repo/a.swift"))
+        #expect(resolve("file:///repo/a.swift:42") == .init(path: "/repo/a.swift", line: 42))
+        #expect(resolve("file:///repo/a.swift:42:7") == .init(path: "/repo/a.swift", line: 42, column: 7))
+        #expect(resolve("file:///repo/a.swift#L42") == .init(path: "/repo/a.swift", line: 42))
+        #expect(resolve("file:///repo/a.swift#L42-L50") == .init(path: "/repo/a.swift", line: 42))
+        #expect(resolve("file:///repo/a.swift#42") == .init(path: "/repo/a.swift", line: 42))
+        #expect(resolve("file:///repo/a.swift.") == .init(path: "/repo/a.swift"))
+        #expect(resolve("file:///repo/a.swift),") == .init(path: "/repo/a.swift"))
+        #expect(resolve("file:///repo/a.swift#L42.") == .init(path: "/repo/a.swift", line: 42))
+        #expect(resolve("file:///repo/dir/") == .init(path: "/repo/dir"))
+        #expect(resolve("file:///repo/mi%20a.swift", existing: ["/repo/mi a.swift"]) == .init(path: "/repo/mi a.swift"))
+        #expect(resolve("file:///repo/no.swift") == nil)
+        #expect(resolve("file://servidor/repo/a.swift") == nil)
+        #expect(resolve("https://example.com/a.swift") == nil)
+    }
 }

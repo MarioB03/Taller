@@ -209,4 +209,39 @@ public struct TerminalLink: Equatable, Sendable {
               path.hasPrefix("/") else { return nil }
         return path
     }
+
+    /// El fichero o carpeta que nombra una URL `file://` de esta máquina, si existe. Entiende la
+    /// línea como `:42`, `:42:7` o `#L42` (también `#42` y `#L42-L50`) y quita la puntuación de
+    /// la frase que se quede pegada al final (`…a.swift.`), como con las rutas sin esquema.
+    public static func resolveFileURL(
+        _ link: String,
+        hostName: String,
+        exists: (String) -> Bool
+    ) -> Resolved? {
+        var text = Substring(link)
+        // Comillas, acentos graves y cierres sin abrir son de la frase, no de la URL (`(ver file:///a.txt)`).
+        let pairs: [Character: Character] = [")": "(", "]": "[", "}": "{", ">": "<"]
+        while let last = text.last {
+            if "'\"`".contains(last) || ".,;:!?".contains(last) {
+                text = text.dropLast()
+            } else if let open = pairs[last], text.filter({ $0 == open }).count < text.filter({ $0 == last }).count {
+                text = text.dropLast()
+            } else {
+                break
+            }
+        }
+        var fragmentLine: Int?
+        if let hash = text.lastIndex(of: "#") {
+            let fragment = text[text.index(after: hash)...]
+            let match = fragment.prefixMatch(of: /[Ll]?(\d+)/)
+            fragmentLine = match.flatMap { Int($0.1) }
+            text = text[..<hash]
+        }
+        guard let path = localFilePath(fromFileURL: String(text), hostName: hostName) else { return nil }
+        guard var resolved = resolve(path, baseDirectories: [], homeDirectory: "/", exists: exists) else {
+            return nil
+        }
+        if resolved.line == nil, let fragmentLine, fragmentLine > 0 { resolved.line = fragmentLine }
+        return resolved
+    }
 }

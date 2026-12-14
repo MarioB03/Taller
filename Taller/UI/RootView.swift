@@ -63,14 +63,22 @@ struct RootView: View {
         return .none
     }
 
-    /// Qué se pinta en el hueco de la derecha. El de cambios necesita sesión con foco; el visor no.
-    private enum RightContent { case changes(SessionModel), file }
+    /// Qué se pinta en el hueco de la derecha. Los dos necesitan sesión con foco: el visor es el
+    /// de esa sesión, y si no tiene, no hay panel.
+    private enum RightContent { case changes(SessionModel), file(FileViewerModel) }
 
     private var rightContent: RightContent? {
         switch window.rightPanel {
         case .none: nil
         case .changes: actions.focused.map(RightContent.changes)
-        case .file: .file
+        case .file: actions.focused.flatMap { window.fileViewers[$0.id] }.map(RightContent.file)
+        }
+    }
+
+    private func rightWidth(_ content: RightContent) -> CGFloat {
+        switch content {
+        case .changes: ChangesPanel.width
+        case .file: window.fileViewerWidth
         }
     }
 
@@ -82,8 +90,11 @@ struct RootView: View {
                 ChangesPanel(session: session, changes: window.changes) {
                     actions.setChangesOpen(false)
                 }
-            case .file:
-                FileViewerPanel(viewer: window.fileViewer, onClose: actions.closeRightPanel)
+            case .file(let viewer):
+                FileViewerPanel(viewer: viewer, width: window.fileViewerWidth, onClose: actions.closeRightPanel)
+                    // Una vista por visor: al cambiar de sesión se vigila el nuevo y se suelta el otro.
+                    .id(ObjectIdentifier(viewer))
+                    .overlay(alignment: .leading) { FileViewerResizeHandle(window: window) }
             }
         }
     }
@@ -109,7 +120,8 @@ struct RootView: View {
 
             GeometryReader { proxy in
                 let panel = rightContent
-                let beside = proxy.size.width - ChangesPanel.width - 1 >= Self.minimumPaneWidth
+                let panelWidth = panel.map(rightWidth) ?? 0
+                let beside = proxy.size.width - panelWidth - 1 >= Self.minimumPaneWidth
                 HStack(spacing: 0) {
                     mainColumn
                     if let panel, beside {
@@ -130,7 +142,7 @@ struct RootView: View {
                 .overlay(alignment: .topLeading) {
                     if let dragged = actions.splitDropSession {
                         let width = panel != nil && beside
-                            ? proxy.size.width - ChangesPanel.width - 1
+                            ? proxy.size.width - panelWidth - 1
                             : proxy.size.width
                         // Por layout (no offset) para que el área de soltar y lo que se ve coincidan.
                         SplitDropOverlay(session: dragged, title: model.rowTitle(for: dragged.id), actions: actions)
@@ -282,6 +294,61 @@ private struct SidebarResizeHandle: View {
                             window.sidebarResizing = true
                         }
                         window.resizeSidebar(to: start + value.translation.width)
+                    }
+                    .onEnded { _ in
+                        dragStartWidth = nil
+                        window.sidebarResizing = false
+                    }
+            )
+            .accessibilityHidden(true)
+    }
+}
+
+/// Borde izquierdo del visor de ficheros: se arrastra para cambiar su ancho; doble clic lo
+/// devuelve al estándar. Como en la barra lateral, las terminales no cambian de tamaño hasta soltar
+/// (`sidebarResizing` congela `PaneArea` en los dos casos).
+private struct FileViewerResizeHandle: View {
+    let window: WindowState
+
+    @State private var hovering = false
+    @State private var dragStartWidth: Double?
+
+    private var showsResizeCursor: Bool { hovering || dragStartWidth != nil }
+
+    var body: some View {
+        Color.clear
+            .frame(width: Theme.sidebarHandleWidth)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .overlay(alignment: .leading) {
+                Rectangle()
+                    .fill(Theme.accent.opacity(dragStartWidth != nil ? 1 : 0.5))
+                    .frame(width: 2)
+                    .opacity(showsResizeCursor ? 1 : 0)
+                    .motion(Theme.Motion.hover, value: showsResizeCursor)
+                    .allowsHitTesting(false)
+            }
+            .onHover { hovering = $0 }
+            .onChange(of: showsResizeCursor) { _, shows in
+                if shows { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+            }
+            .onDisappear {
+                if showsResizeCursor { NSCursor.pop() }
+                if dragStartWidth != nil { window.sidebarResizing = false }
+            }
+            .onTapGesture(count: 2) {
+                window.resizeFileViewer(to: FileViewerWidth.standard)
+            }
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { value in
+                        let start = dragStartWidth ?? window.fileViewerWidth
+                        if dragStartWidth == nil {
+                            dragStartWidth = start
+                            window.sidebarResizing = true
+                        }
+                        // El borde está a la izquierda: arrastrar hacia la izquierda ensancha.
+                        window.resizeFileViewer(to: start - value.translation.width)
                     }
                     .onEnded { _ in
                         dragStartWidth = nil

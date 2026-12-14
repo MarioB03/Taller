@@ -61,6 +61,11 @@ struct AppActions {
 
     /// ⌘F: abre la barra de búsqueda del panel con foco (o le devuelve el foco si ya está).
     func openFind() {
+        // Con el foco en el texto del visor de ficheros, busca ahí (barra de macOS).
+        if let viewer = ViewerTextView.focused {
+            viewer.perform(.showFindInterface)
+            return
+        }
         guard windowIsVisible, focused?.terminal != nil else { return }
         dismissOverlays()
         if window.findOpen {
@@ -72,6 +77,10 @@ struct AppActions {
 
     /// ⌘G (más arriba) y ⌘⇧G (más abajo). Abre la barra si estaba cerrada.
     func findAgain(_ step: WindowState.FindStep) {
+        if let viewer = ViewerTextView.focused {
+            viewer.perform(step == .up ? .previousMatch : .nextMatch)
+            return
+        }
         guard windowIsVisible, focused?.terminal != nil else { return }
         if !window.findOpen {
             openFind()
@@ -411,13 +420,20 @@ struct AppActions {
         let location: FileLocation = exists && isDirectory.boolValue
             ? .directory(path: file.path)
             : .file(path: file.path, line: file.line)
-        window.fileViewer.baseDirectory = focused?.record.path
-        window.fileViewer.open(location)
+        guard let focused else { return }
+        // Los visores de sesiones ya cerradas sobran.
+        let alive = Set(model.sessions.map(\.id))
+        for id in window.fileViewers.keys where !alive.contains(id) { window.removeFileViewer(for: id) }
+        let viewer = window.fileViewer(for: focused.id)
+        viewer.baseDirectory = focused.record.path
+        viewer.open(location)
         setRightPanel(.file)
     }
 
-    /// Cierra lo que haya en el hueco de la derecha.
+    /// Cierra lo que haya en el hueco de la derecha. El visor de la sesión con foco se olvida:
+    /// el siguiente ⌘clic empieza de cero.
     func closeRightPanel() {
+        if window.rightPanel == .file, let focused { window.removeFileViewer(for: focused.id) }
         setRightPanel(.none)
     }
 

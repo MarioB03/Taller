@@ -1,4 +1,5 @@
 import AppKit
+import PDFKit
 import SwiftUI
 import TallerCore
 
@@ -6,7 +7,10 @@ import TallerCore
 /// el contenido de una carpeta para ir entrando. Solo lectura: no edita, no crea y no ejecuta.
 struct FileViewerPanel: View {
     let viewer: FileViewerModel
+    let width: CGFloat
     let onClose: () -> Void
+    /// Markdown como texto (con números de línea) en lugar de con formato.
+    @State private var markdownSource = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -14,8 +18,17 @@ struct FileViewerPanel: View {
             Rectangle().fill(Theme.border).frame(height: 1)
             content
         }
-        .frame(width: ChangesPanel.width)
+        .frame(width: width)
         .background(Theme.background)
+        // Recarga sola lo que cambie en disco mientras se ve.
+        .onAppear(perform: viewer.startWatching)
+        .onDisappear(perform: viewer.stopWatching)
+        .onExitCommand(perform: onClose)
+    }
+
+    private var isMarkdown: Bool {
+        if case .text(_, _, true) = viewer.state { return true }
+        return false
     }
 
     // MARK: Cabecera
@@ -31,6 +44,10 @@ struct FileViewerPanel: View {
                 .help(viewer.history.current?.path ?? "")
                 .padding(.leading, 4)
             Spacer(minLength: 4)
+            if isMarkdown {
+                headerButton(markdownSource ? "doc.richtext" : "chevron.left.forwardslash.chevron.right",
+                             help: markdownSource ? "Ver con formato" : "Ver el texto") { markdownSource.toggle() }
+            }
             headerButton("square.and.pencil", help: "Abrir en editor", action: openInEditor)
             headerButton("folder", help: "Mostrar en Finder", action: revealInFinder)
             headerButton("arrow.clockwise", help: "Actualizar", action: viewer.reload)
@@ -91,14 +108,41 @@ struct FileViewerPanel: View {
                     withActions: true)
         case .unreadable:
             message("No se puede leer", withActions: true)
+        case .missing(let nearest):
+            missing(nearest)
+        case .image(let path):
+            ImagePreview(path: path)
+                .id("\(path)#\(viewer.revision)")
+        case .pdf(let path):
+            PDFPreview(path: path, revision: viewer.revision)
         case .directory(let entries) where entries.isEmpty:
             message("Carpeta vacía")
         case .directory(let entries):
             directoryList(entries)
-        case .text(let lines, let target):
-            TextLines(lines: lines, target: target)
-                .id(viewer.history.current)
+        case .text(let lines, let target, let markdown):
+            let path = viewer.history.current?.path ?? ""
+            FileTextView(lines: lines, target: target,
+                         language: SyntaxHighlighter.language(forPath: path),
+                         markdown: markdown && !markdownSource,
+                         identity: viewer.history.current, onEscape: onClose)
         }
+    }
+
+    /// Lo pulsado ya no existe (o la ruta está mal escrita): se dice, y se ofrece la carpeta más
+    /// cercana que sí existe.
+    private func missing(_ nearest: String?) -> some View {
+        VStack(spacing: 12) {
+            Text("No existe")
+                .font(Theme.chrome(12))
+                .foregroundStyle(Theme.tertiaryText)
+            if let nearest {
+                Button("Ver \(FilePreview.displayPath(nearest, base: viewer.baseDirectory))") {
+                    viewer.navigate(to: .directory(path: nearest))
+                }
+                .controlSize(.small)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func message(_ text: String, withActions: Bool = false) -> some View {
@@ -166,50 +210,46 @@ private struct DirectoryRow: View {
     }
 }
 
-/// El texto de un fichero con sus números de línea; salta a `target` y la resalta.
-private struct TextLines: View {
-    let lines: [String]
-    let target: Int?
-
-    private var numberWidth: CGFloat { CGFloat(String(lines.count).count) * 7.5 + 4 }
+/// Una imagen, encajada en el panel sin agrandarla.
+private struct ImagePreview: View {
+    let path: String
 
     var body: some View {
-        ScrollViewReader { proxy in
+        if let image = NSImage(contentsOfFile: path) {
             ScrollView([.vertical, .horizontal]) {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(lines.indices, id: \.self) { index in
-                        row(number: index + 1, text: lines[index])
-                    }
-                }
-                .padding(.vertical, 6)
-                .textSelection(.enabled)
+                Image(nsImage: image)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: image.size.width, maxHeight: image.size.height)
+                    .padding(12)
             }
-            .onAppear { scroll(proxy) }
-            .onChange(of: target) { scroll(proxy) }
+        } else {
+            Text("No se puede leer la imagen")
+                .font(Theme.chrome(12))
+                .foregroundStyle(Theme.tertiaryText)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
+}
 
-    private func row(number: Int, text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(String(number))
-                .font(Theme.mono(11))
-                .foregroundStyle(Theme.mutedText)
-                .frame(width: numberWidth, alignment: .trailing)
-            // Una línea vacía conserva su alto; una enorme se recorta (`FilePreview.displayLine`).
-            Text(text.isEmpty ? " " : FilePreview.displayLine(text))
-                .font(Theme.mono(12))
-                .fixedSize(horizontal: true, vertical: false)
-        }
-        .padding(.horizontal, 10)
-        .frame(minHeight: 17, alignment: .leading)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(number == target ? Theme.selectedRow : .clear)
-        .id(number)
+/// Un PDF con PDFKit, a lo ancho del panel.
+private struct PDFPreview: NSViewRepresentable {
+    let path: String
+    let revision: Int
+
+    func makeNSView(context: Context) -> PDFView {
+        let view = PDFView()
+        view.autoScales = true
+        view.displayMode = .singlePageContinuous
+        view.backgroundColor = .clear
+        return view
     }
 
-    private func scroll(_ proxy: ScrollViewProxy) {
-        guard let target else { return }
-        // Tras el primer pintado: antes, la fila perezosa aún no existe.
-        DispatchQueue.main.async { proxy.scrollTo(target, anchor: .center) }
+    func updateNSView(_ view: PDFView, context: Context) {
+        let key = "\(path)#\(revision)"
+        guard view.identifier?.rawValue != key else { return }
+        view.identifier = NSUserInterfaceItemIdentifier(key)
+        view.document = PDFDocument(url: URL(fileURLWithPath: path))
     }
 }

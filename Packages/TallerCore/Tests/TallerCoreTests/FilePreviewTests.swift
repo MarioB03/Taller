@@ -1,4 +1,5 @@
 import Foundation
+
 import Testing
 @testable import TallerCore
 
@@ -15,8 +16,14 @@ import Testing
         #expect(FilePreview.classify(Data([0x41, 0x00, 0x42])) == .binary)
     }
 
-    @Test func noUTF8EsBinario() {
+    @Test func noUTF8ConControlesEsBinario() {
+        // BOM de UTF-16 con un número impar de bytes, y bytes de control que no son texto.
         #expect(FilePreview.classify(Data([0xFF, 0xFE, 0x41])) == .binary)
+        #expect(FilePreview.classify(Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])) == .binary)
+    }
+
+    @Test func utf16ConBOMEsTexto() {
+        #expect(FilePreview.classify(Data([0xFF, 0xFE, 0x61, 0x00, 0x0A, 0x00, 0x62, 0x00])) == .text(["a", "b"]))
     }
 
     @Test func demasiadoGrande() throws {
@@ -68,8 +75,8 @@ import Testing
         #expect(FilePreview.displayLine("corta") == "corta")
     }
 
-    @Test func inexistenteEsIlegible() {
-        #expect(FilePreview.load(path: "/no/existe/x.txt") == .unreadable)
+    @Test func inexistenteEsQueNoExiste() {
+        #expect(FilePreview.load(path: "/no/existe/x.txt") == .missing)
     }
 
     @Test func lineaObjetivoSeAcota() {
@@ -105,5 +112,34 @@ import Testing
 
     @Test func carpetaIlegibleLanza() {
         #expect(throws: (any Error).self) { try DirectoryListing.entries(atPath: "/no/existe") }
+    }
+}
+
+@Suite struct FilePreviewMissingTests {
+    @Test func loQueNoExisteSeDistingueDeLoIlegible() {
+        #expect(FilePreview.load(path: "/no/existe/nunca.txt") == .missing)
+        #expect(FilePreview.nearestExistingDirectory(of: "/tmp/no/existe/nunca.txt") == "/tmp")
+        #expect(FilePreview.nearestExistingDirectory(of: "/private/tmp") == "/private")
+        #expect(FilePreview.nearestExistingDirectory(of: "/") == nil)
+    }
+
+    /// Latin-1 (o Windows-1252) sin bytes nulos es texto, no binario.
+    @Test func elTextoQueNoEsUTF8SeLeeComoLatin1() {
+        let data = Data([0x63, 0x61, 0x66, 0xE9, 0x0A, 0x61, 0xF1, 0x6F]) // "café\naño" en Latin-1
+        #expect(FilePreview.classify(data) == .text(["café", "año"]))
+        #expect(FilePreview.classify(Data([0x61, 0x00, 0x62])) == .binary)
+    }
+}
+
+@Suite struct FilePreviewKindTests {
+    @Test func elTipoSaleDeLaExtension() {
+        #expect(FilePreview.kind(ofPath: "/r/logo.PNG") == .image)
+        #expect(FilePreview.kind(ofPath: "/r/foto.jpeg") == .image)
+        #expect(FilePreview.kind(ofPath: "/r/icono.svg") == .text)
+        #expect(FilePreview.kind(ofPath: "/r/manual.pdf") == .pdf)
+        #expect(FilePreview.kind(ofPath: "/r/README.md") == .markdown)
+        #expect(FilePreview.kind(ofPath: "/r/notas.markdown") == .markdown)
+        #expect(FilePreview.kind(ofPath: "/r/main.swift") == .text)
+        #expect(FilePreview.kind(ofPath: "/r/Makefile") == .text)
     }
 }

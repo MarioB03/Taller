@@ -485,10 +485,13 @@ final class TallerTerminalView: LocalProcessTerminalView {
     override func requestOpenLink(source: TerminalView, request: TerminalLinkRequest) {
         // Una URL `file://` a un fichero de esta máquina que existe va al visor como una ruta, sea
         // un enlace OSC 8 (así escribe Claude Code las rutas) o una URL escrita tal cual.
+        // Si no existe (borrado, mal escrito) el visor lo dice, en lugar de que macOS dé un error.
         if shellDirectory != .remote,
-           let path = TerminalLink.localFilePath(fromFileURL: request.link, hostName: Self.hostName),
-           FileManager.default.fileExists(atPath: path) {
-            show(TerminalLink.Resolved(path: path))
+           let path = TerminalLink.localFilePath(fromFileURL: request.link, hostName: Self.hostName) {
+            let resolved = TerminalLink.resolveFileURL(request.link, hostName: Self.hostName) {
+                FileManager.default.fileExists(atPath: $0)
+            }
+            show(resolved ?? TerminalLink.Resolved(path: path))
             return
         }
         // Las demás URL, los enlaces OSC 8 y lo que venga de otra máquina van por la política de

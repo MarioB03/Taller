@@ -185,6 +185,11 @@ enum Theme {
 
     private static let hasJetBrainsMono = NSFont(name: "JetBrainsMono-Regular", size: 12) != nil
 
+    /// La misma monoespaciada que `mono(_:)`, para AppKit (el visor de ficheros).
+    static func monoNSFont(_ size: CGFloat) -> NSFont {
+        NSFont(name: "JetBrainsMono-Regular", size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
+    }
+
     // MARK: Iconos de repo
 
     struct AvatarColors {

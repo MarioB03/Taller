@@ -13,21 +13,71 @@ public enum FilePreview {
     public enum Content: Equatable, Sendable {
         /// Texto UTF-8 partido por líneas, sin `\n` ni `\r` final. Un fichero vacío es `[""]`.
         case text([String])
-        /// Tiene un byte nulo al principio o no es UTF-8.
+        /// Tiene un byte nulo o bytes de control al principio: no es texto.
         case binary
         /// Pasa de `maxBytes`.
         case tooLarge(bytes: Int)
-        /// No existe, no hay permiso o no es un fichero que se pueda leer.
+        /// No existe (borrado, o una ruta mal escrita).
+        case missing
+        /// No hay permiso o no es un fichero que se pueda leer.
         case unreadable
     }
 
-    /// La regla, sin tocar el disco.
+    /// Cómo se enseña un fichero, por su extensión. SVG es texto: pintarlo cargaría lo que enlace.
+    public enum Kind: Equatable, Sendable {
+        case text, markdown, image, pdf
+    }
+
+    static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "gif", "heic", "heif", "webp", "tif", "tiff", "bmp", "ico", "icns"]
+
+    public static func kind(ofPath path: String) -> Kind {
+        switch (path as NSString).pathExtension.lowercased() {
+        case let ext where imageExtensions.contains(ext): .image
+        case "pdf": .pdf
+        case "md", "markdown", "mdown", "mkd": .markdown
+        default: .text
+        }
+    }
+
+    /// La regla, sin tocar el disco. UTF-16 con BOM y UTF-8 son texto; lo demás, si no tiene
+    /// bytes nulos ni de control al principio, se lee como Windows-1252 (Latin-1 con comillas
+    /// tipográficas), que es lo que suelen ser los ficheros antiguos con tildes.
     public static func classify(_ data: Data) -> Content {
-        if data.prefix(binaryProbeBytes).contains(0) { return .binary }
-        guard let text = String(data: data, encoding: .utf8) else { return .binary }
+        let bom = Array(data.prefix(2))
+        if bom == [0xFF, 0xFE] || bom == [0xFE, 0xFF] {
+            guard data.count.isMultiple(of: 2), let text = String(data: data, encoding: .utf16) else { return .binary }
+            return .text(lines(of: text))
+        }
+        let probe = data.prefix(binaryProbeBytes)
+        if probe.contains(0) { return .binary }
+        if let text = String(data: data, encoding: .utf8) { return .text(lines(of: text)) }
+        // Tabulador, saltos de línea, salto de página y ESC (colores ANSI de un log) son texto.
+        let textControls: Set<UInt8> = [0x09, 0x0A, 0x0C, 0x0D, 0x1B]
+        guard !probe.contains(where: { $0 < 0x20 && !textControls.contains($0) || $0 == 0x7F }),
+              let text = String(data: data, encoding: .windowsCP1252) ?? String(data: data, encoding: .isoLatin1)
+        else { return .binary }
+        return .text(lines(of: text))
+    }
+
+    private static func lines(of text: String) -> [String] {
         // En Swift `\r\n` es un solo `Character`: hay que nombrarlo aparte de `\n`.
-        let lines = text.split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" }
-        return .text(lines.map(String.init))
+        text.split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" }.map(String.init)
+    }
+
+    /// La carpeta existente más cercana por encima de `path` (para ofrecerla cuando `path` no
+    /// existe). `nil` si no queda ninguna por encima.
+    public static func nearestExistingDirectory(of path: String) -> String? {
+        var current = (path as NSString).deletingLastPathComponent
+        while current != path, !current.isEmpty {
+            var isDirectory: ObjCBool = false
+            if FileManager.default.fileExists(atPath: current, isDirectory: &isDirectory), isDirectory.boolValue {
+                return current
+            }
+            let parent = (current as NSString).deletingLastPathComponent
+            if parent == current { return nil }
+            current = parent
+        }
+        return nil
     }
 
     /// Lee el fichero de `path` si no pasa de `maxBytes`.
@@ -35,6 +85,7 @@ public enum FilePreview {
     /// una FIFO no acabarían nunca de leerse. Nunca lee más de `maxBytes + 1` bytes.
     public static func load(path: String) -> Content {
         let target = (path as NSString).resolvingSymlinksInPath
+        guard FileManager.default.fileExists(atPath: target) else { return .missing }
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: target),
               attributes[.type] as? FileAttributeType == .typeRegular else { return .unreadable }
         let size = (attributes[.size] as? NSNumber)?.intValue ?? 0

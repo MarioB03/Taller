@@ -334,11 +334,18 @@ niega si hay cambios sin commitear; la rama se conserva).
 Con <kbd>⌘</kbd> pulsado, la ruta o la URL bajo el puntero se subraya y un clic la abre.
 
 - **Visor de ficheros**: <kbd>⌘</kbd>+clic en una ruta la enseña en un panel a la derecha, de
-  solo lectura. Un fichero de texto sale con números de línea y, si la ruta traía línea, salta a
-  ella y la resalta; una carpeta se lista (carpetas primero, ocultos incluidos) y se puede ir
-  entrando, subir y volver atrás. Binarios y ficheros de más de 2 MB no se enseñan: el panel
-  ofrece abrirlos en el editor o en Finder. Comparte sitio con el panel de cambios: abrir uno
-  cierra el otro.
+  solo lectura. Un fichero de texto sale con números de línea y colores de sintaxis y, si la ruta
+  traía línea, salta a ella y la resalta; se puede seleccionar texto de varias líneas y buscar con
+  <kbd>⌘</kbd><kbd>F</kbd> (con el foco en el texto). El Markdown sale con formato (un botón lo
+  cambia a texto), las imágenes y los PDF se ven en el panel, y una carpeta se lista (carpetas
+  primero, ocultos incluidos) y se puede ir entrando, subir y volver atrás. Lo que cambie en disco
+  se recarga solo. Binarios y ficheros de texto de más de 2 MB no se enseñan: el panel ofrece
+  abrirlos en el editor o en Finder. Una ruta que ya no existe abre el panel diciéndolo.
+- El visor es de cada sesión: al cambiar de sesión se ve el suyo. Su borde izquierdo se arrastra
+  para cambiar el ancho (doble clic lo devuelve al estándar) y <kbd>Esc</kbd> lo cierra. Comparte
+  sitio con el panel de cambios: abrir uno cierra el otro.
+- También abren el visor las URL `file://` (las rutas que Claude Code escribe como enlace), con
+  línea `:42` o `#L42`.
 - <kbd>⌘</kbd><kbd>⌥</kbd>+clic abre la ruta en tu editor, como antes del visor.
 - Las rutas relativas (`Sources/App.swift`) se buscan en la carpeta de la sesión, o en la que diga
   la shell si la anuncia con OSC 7. Solo las que existen son enlaces, y hacen falta una `/` o un `~`
