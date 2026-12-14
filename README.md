@@ -327,16 +327,23 @@ niega si hay cambios sin commitear; la rama se conserva).
 </details>
 
 <details>
-<summary><b>Rutas y URL clicables</b> — <kbd>⌘</kbd>+clic abre <code>Sources/App.swift:42</code> en tu editor, en esa línea</summary>
+<summary><b>Rutas y URL clicables</b> — <kbd>⌘</kbd>+clic enseña <code>Sources/App.swift:42</code> al lado de la terminal, en esa línea</summary>
 
 <br>
 
 Con <kbd>⌘</kbd> pulsado, la ruta o la URL bajo el puntero se subraya y un clic la abre.
 
+- **Visor de ficheros**: <kbd>⌘</kbd>+clic en una ruta la enseña en un panel a la derecha, de
+  solo lectura. Un fichero de texto sale con números de línea y, si la ruta traía línea, salta a
+  ella y la resalta; una carpeta se lista (carpetas primero, ocultos incluidos) y se puede ir
+  entrando, subir y volver atrás. Binarios y ficheros de más de 2 MB no se enseñan: el panel
+  ofrece abrirlos en el editor o en Finder. Comparte sitio con el panel de cambios: abrir uno
+  cierra el otro.
+- <kbd>⌘</kbd><kbd>⌥</kbd>+clic abre la ruta en tu editor, como antes del visor.
 - Las rutas relativas (`Sources/App.swift`) se buscan en la carpeta de la sesión, o en la que diga
   la shell si la anuncia con OSC 7. Solo las que existen son enlaces, y hacen falta una `/` o un `~`
   para que se detecten (`App.swift:42` a secas no).
-- Con línea (`Sources/App.swift:42` o `:42:7`), el fichero se abre en esa línea si tu editor por
+- Con línea (`Sources/App.swift:42` o `:42:7`) y <kbd>⌘</kbd><kbd>⌥</kbd>, el fichero se abre en esa línea si tu editor por
   defecto para ese tipo es VS Code (o VSCodium o Cursor), Zed, Xcode, IntelliJ IDEA o Android
   Studio; con otro editor se abre sin la línea.
 - **Un clic nunca ejecuta nada**: solo se abren texto, código e imágenes (la misma regla que en el
@@ -422,7 +429,8 @@ reproducir/pausar y siguiente. La tarjeta toma el color dominante de la portada.
 | <kbd>⌘</kbd><kbd>⇧</kbd><kbd>U</kbd> | Estadísticas (otra vez para volver a las sesiones) |
 | <kbd>⌘</kbd><kbd>F</kbd> | Buscar en la terminal (<kbd>↵</kbd> / <kbd>⌘</kbd><kbd>G</kbd> más arriba, <kbd>⇧</kbd><kbd>↵</kbd> / <kbd>⌘</kbd><kbd>⇧</kbd><kbd>G</kbd> más abajo, <kbd>Esc</kbd> cierra) |
 | <kbd>⌘</kbd><kbd>+</kbd> <kbd>⌘</kbd><kbd>−</kbd> <kbd>⌘</kbd><kbd>0</kbd> | Tamaño del texto de las terminales |
-| <kbd>⌘</kbd>+clic | Abrir la ruta o la URL bajo el puntero |
+| <kbd>⌘</kbd>+clic | Ver la ruta bajo el puntero en el panel de la derecha, o abrir la URL |
+| <kbd>⌘</kbd><kbd>⌥</kbd>+clic | Abrir la ruta bajo el puntero en tu editor (o en Finder) |
 | <kbd>⌘</kbd><kbd>W</kbd> | Cerrar la sesión con foco |
 
 ## Cómo funciona

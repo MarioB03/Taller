@@ -49,7 +49,8 @@ public enum KeyboardShortcutCatalog {
             ShortcutItem(title: "Aumentar texto", keys: "⌘+"),
             ShortcutItem(title: "Reducir texto", keys: "⌘−"),
             ShortcutItem(title: "Tamaño real", keys: "⌘0"),
-            ShortcutItem(title: "Abrir una ruta", keys: "⌘-clic"),
+            ShortcutItem(title: "Ver una ruta en el panel", keys: "⌘-clic"),
+            ShortcutItem(title: "Abrir una ruta en el editor", keys: "⌘⌥-clic"),
             ShortcutItem(title: "Pegar imagen", keys: "⌘V"),
         ]),
         ShortcutGroup(title: "Ayuda", items: [
