@@ -111,8 +111,7 @@ struct FileViewerPanel: View {
         case .missing(let nearest):
             missing(nearest)
         case .image(let path):
-            ImagePreview(path: path)
-                .id("\(path)#\(viewer.revision)")
+            ImagePreview(path: path, revision: viewer.revision)
         case .pdf(let path):
             PDFPreview(path: path, revision: viewer.revision)
         case .directory(let entries) where entries.isEmpty:
@@ -210,25 +209,40 @@ private struct DirectoryRow: View {
     }
 }
 
-/// Una imagen, encajada en el panel sin agrandarla.
+/// Una imagen, encajada al ancho del panel sin agrandarla. Se lee fuera del hilo principal, una
+/// vez por fichero y versión.
 private struct ImagePreview: View {
     let path: String
+    let revision: Int
+    @State private var image: NSImage?
+    @State private var failed = false
 
     var body: some View {
-        if let image = NSImage(contentsOfFile: path) {
-            ScrollView([.vertical, .horizontal]) {
-                Image(nsImage: image)
-                    .resizable()
-                    .interpolation(.high)
-                    .aspectRatio(contentMode: .fit)
-                    .frame(maxWidth: image.size.width, maxHeight: image.size.height)
-                    .padding(12)
+        Group {
+            if let image {
+                ScrollView(.vertical) {
+                    Image(nsImage: image)
+                        .resizable()
+                        .interpolation(.high)
+                        .aspectRatio(contentMode: .fit)
+                        .frame(maxWidth: image.size.width)
+                        .padding(12)
+                        .frame(maxWidth: .infinity)
+                }
+            } else {
+                Text(failed ? "No se puede leer la imagen" : "Leyendo…")
+                    .font(Theme.chrome(12))
+                    .foregroundStyle(Theme.tertiaryText)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-        } else {
-            Text("No se puede leer la imagen")
-                .font(Theme.chrome(12))
-                .foregroundStyle(Theme.tertiaryText)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .task(id: "\(path)#\(revision)") {
+            let path = path
+            let data = await Task.detached(priority: .userInitiated) {
+                FileManager.default.contents(atPath: path)
+            }.value
+            image = data.flatMap(NSImage.init(data:))
+            failed = image == nil
         }
     }
 }

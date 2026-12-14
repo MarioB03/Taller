@@ -31,7 +31,6 @@ final class FileViewerModel {
     var baseDirectory: String?
 
     @ObservationIgnored private var token = 0
-    @ObservationIgnored private var finishedToken = 0
 
     /// Empieza en `location`, sin historial (un ⌘clic nuevo).
     func open(_ location: FileLocation) {
@@ -76,7 +75,9 @@ final class FileViewerModel {
             var lastPath: String?
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
-                guard let self, let path = history.current?.path else { continue }
+                // Si el visor ya no existe, se acaba; si no enseña nada, se espera.
+                guard let self else { return }
+                guard let path = history.current?.path else { continue }
                 let signature = await Task.detached(priority: .utility) { Self.signature(of: path) }.value
                 if path == lastPath, signature != last {
                     revision += 1
@@ -113,16 +114,12 @@ final class FileViewerModel {
         guard let location = history.current else { return }
         token += 1
         let token = token
+        // Al recargar se sigue viendo lo de antes hasta tener lo nuevo: pasar por "Leyendo…"
+        // destruiría la vista del texto y se perdería el desplazamiento.
         if changingLocation { state = .loading }
-        // Al recargar solo se pasa a "Leyendo…" si tarda: así no parpadea.
-        Task {
-            try? await Task.sleep(for: .milliseconds(120))
-            if token == self.token, finishedToken != token { state = .loading }
-        }
         Task {
             let result = await Task.detached(priority: .userInitiated) { Self.read(location) }.value
             guard token == self.token else { return }
-            finishedToken = token
             if state != result { state = result }
         }
     }

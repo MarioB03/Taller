@@ -75,14 +75,22 @@ struct RootView: View {
         }
     }
 
-    private func rightWidth(_ content: RightContent) -> CGFloat {
+    /// Ancho del panel en una zona de `available` puntos. El del visor es el guardado, pero sin
+    /// quitarles a las terminales su mínimo (si no, con una ventana más estrecha que la de cuando
+    /// se ensanchó, el visor se saldría por la izquierda) ni pasar de la zona entera.
+    private func rightWidth(_ content: RightContent, available: CGFloat) -> CGFloat {
         switch content {
         case .changes: ChangesPanel.width
-        case .file: window.fileViewerWidth
+        case .file: fileViewerMaxWidth(available: available).map { min(window.fileViewerWidth, $0) } ?? 0
         }
     }
 
-    private func rightPanel(_ content: RightContent) -> some View {
+    private func fileViewerMaxWidth(available: CGFloat) -> CGFloat? {
+        let beside = available - Self.minimumPaneWidth - 1
+        return min(available, max(FileViewerWidth.minimum, beside))
+    }
+
+    private func rightPanel(_ content: RightContent, available: CGFloat) -> some View {
         HStack(spacing: 0) {
             Rectangle().fill(Theme.border).frame(width: 1)
             switch content {
@@ -91,10 +99,14 @@ struct RootView: View {
                     actions.setChangesOpen(false)
                 }
             case .file(let viewer):
-                FileViewerPanel(viewer: viewer, width: window.fileViewerWidth, onClose: actions.closeRightPanel)
+                let width = rightWidth(content, available: available)
+                FileViewerPanel(viewer: viewer, width: width, onClose: actions.closeRightPanel)
                     // Una vista por visor: al cambiar de sesión se vigila el nuevo y se suelta el otro.
                     .id(ObjectIdentifier(viewer))
-                    .overlay(alignment: .leading) { FileViewerResizeHandle(window: window) }
+                    .overlay(alignment: .leading) {
+                        FileViewerResizeHandle(window: window, shownWidth: width,
+                                               maxWidth: fileViewerMaxWidth(available: available) ?? width)
+                    }
             }
         }
     }
@@ -120,18 +132,18 @@ struct RootView: View {
 
             GeometryReader { proxy in
                 let panel = rightContent
-                let panelWidth = panel.map(rightWidth) ?? 0
+                let panelWidth = panel.map { rightWidth($0, available: proxy.size.width) } ?? 0
                 let beside = proxy.size.width - panelWidth - 1 >= Self.minimumPaneWidth
                 HStack(spacing: 0) {
                     mainColumn
                     if let panel, beside {
-                        rightPanel(panel)
+                        rightPanel(panel, available: proxy.size.width)
                             .transition(.move(edge: .trailing).combined(with: .opacity))
                     }
                 }
                 .overlay(alignment: .trailing) {
                     if let panel, !beside {
-                        rightPanel(panel)
+                        rightPanel(panel, available: proxy.size.width)
                             .shadow(color: .black.opacity(0.12), radius: 2, x: -1)
                             .shadow(color: .black.opacity(0.28), radius: 18, x: -6)
                             .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -309,6 +321,9 @@ private struct SidebarResizeHandle: View {
 /// (`sidebarResizing` congela `PaneArea` en los dos casos).
 private struct FileViewerResizeHandle: View {
     let window: WindowState
+    /// El ancho que se ve (el guardado, recortado a la ventana) y el máximo que cabe.
+    let shownWidth: CGFloat
+    let maxWidth: CGFloat
 
     @State private var hovering = false
     @State private var dragStartWidth: Double?
@@ -342,13 +357,13 @@ private struct FileViewerResizeHandle: View {
             .gesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .global)
                     .onChanged { value in
-                        let start = dragStartWidth ?? window.fileViewerWidth
+                        let start = dragStartWidth ?? Double(shownWidth)
                         if dragStartWidth == nil {
                             dragStartWidth = start
                             window.sidebarResizing = true
                         }
                         // El borde está a la izquierda: arrastrar hacia la izquierda ensancha.
-                        window.resizeFileViewer(to: start - value.translation.width)
+                        window.resizeFileViewer(to: min(start - value.translation.width, Double(maxWidth)))
                     }
                     .onEnded { _ in
                         dragStartWidth = nil

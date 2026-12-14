@@ -238,9 +238,11 @@ public struct TerminalLink: Equatable, Sendable {
             text = text[..<hash]
         }
         guard let path = localFilePath(fromFileURL: String(text), hostName: hostName) else { return nil }
-        guard var resolved = resolve(path, baseDirectories: [], homeDirectory: "/", exists: exists) else {
-            return nil
-        }
+        // Una URL es exacta: solo la ruta entera o sin su `:línea`, sin los recortes por espacios
+        // ni el `a/` de git que se prueban con el texto suelto de la terminal.
+        let readings = [TerminalLink(path: path)] + (splittingLocation(path).map { [$0] } ?? [])
+        guard let link = readings.first(where: { exists($0.path) }) else { return nil }
+        var resolved = Resolved(path: link.path, line: link.line, column: link.column)
         if resolved.line == nil, let fragmentLine, fragmentLine > 0 { resolved.line = fragmentLine }
         return resolved
     }

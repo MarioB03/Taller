@@ -168,6 +168,9 @@ import Testing
         #expect(resolve("file:///repo/dir/") == .init(path: "/repo/dir"))
         #expect(resolve("file:///repo/mi%20a.swift", existing: ["/repo/mi a.swift"]) == .init(path: "/repo/mi a.swift"))
         #expect(resolve("file:///repo/no.swift") == nil)
+        // Una URL es exacta: no se corta por sus espacios ni se le quita `a/`.
+        #expect(resolve("file:///repo/a.swift%20c.swift") == nil)
+        #expect(resolve("file:///a/repo/a.swift") == nil)
         #expect(resolve("file://servidor/repo/a.swift") == nil)
         #expect(resolve("https://example.com/a.swift") == nil)
     }

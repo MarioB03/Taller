@@ -57,24 +57,50 @@ struct FileTextView: NSViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator {
+    final class Coordinator: NSObject, NSTextViewDelegate {
         private var shown: (identity: FileLocation?, lines: [String], markdown: Bool, target: Int?)?
+
+        /// Un enlace del Markdown: los de fichero (absolutos o relativos al propio fichero) van al
+        /// visor; las URL web, al navegador. Nada más se abre: el visor no lanza aplicaciones.
+        func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
+            let text = (link as? URL)?.absoluteString ?? (link as? String) ?? ""
+            if let url = URL(string: text), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
+                NSWorkspace.shared.open(url)
+                return true
+            }
+            let base = (shown?.identity?.path as NSString?)?.deletingLastPathComponent
+            let path: String? = if text.lowercased().hasPrefix("file:") {
+                URL(string: text)?.path
+            } else if URL(string: text)?.scheme == nil, let base, !text.isEmpty, !text.hasPrefix("#") {
+                ((base as NSString).appendingPathComponent(text.removingPercentEncoding ?? text) as NSString).standardizingPath
+            } else {
+                nil
+            }
+            if let path, !path.isEmpty { TerminalFileOpener.show(TerminalLink.Resolved(path: path)) }
+            return true
+        }
 
         func update(_ view: FileTextView, scrollView: NSScrollView) {
             guard let textView = scrollView.documentView as? ViewerTextView else { return }
             textView.onEscape = view.onEscape
+            textView.delegate = self
             if let shown, shown.identity == view.identity, shown.lines == view.lines,
                shown.markdown == view.markdown, shown.target == view.target {
                 return
             }
             let sameFile = shown?.identity == view.identity && shown?.markdown == view.markdown
-            let keptOrigin = scrollView.contentView.bounds.origin
+            // Se guarda el primer carácter visible, no el punto: con la maquetación no contigua la
+            // altura se vuelve a estimar al cambiar el texto y el mismo punto cae en otra línea.
+            let keptCharacter = textView.firstVisibleCharacter
             shown = (view.identity, view.lines, view.markdown, view.target)
 
-            configureWrapping(markdown: view.markdown, textView: textView, scrollView: scrollView)
+            // Un Markdown enorme se enseña como texto: darle formato bloquearía la ventana.
+            let source = view.markdown ? view.lines.joined(separator: "\n") : ""
+            let formatted = view.markdown && source.utf16.count <= MarkdownRenderer.maxLength
+            configureWrapping(markdown: formatted, textView: textView, scrollView: scrollView)
             let ruler = scrollView.verticalRulerView as? LineNumberRuler
-            if view.markdown {
-                textView.textStorage?.setAttributedString(MarkdownRenderer.render(view.lines.joined(separator: "\n")))
+            if formatted {
+                textView.textStorage?.setAttributedString(MarkdownRenderer.render(source))
                 textView.targetRange = nil
                 scrollView.rulersVisible = false
             } else {
@@ -90,13 +116,14 @@ struct FileTextView: NSViewRepresentable {
                 }
             }
             ruler?.needsDisplay = true
+            // La franja de la línea pedida llega al borde aunque el texto sea más estrecho.
+            textView.minSize = NSSize(width: scrollView.contentSize.width, height: 0)
             textView.needsDisplay = true
 
-            if sameFile {
+            if sameFile, let keptCharacter {
                 // Recarga del mismo fichero (Claude lo ha editado): se queda donde estaba. La línea
                 // pedida va en `identity`, así que otra línea es otro "fichero" y sí salta.
-                scrollView.contentView.scroll(to: keptOrigin)
-                scrollView.reflectScrolledClipView(scrollView.contentView)
+                textView.scrollToTop(of: min(keptCharacter, textView.textStorage?.length ?? 0))
             } else if let range = textView.targetRange {
                 // Tras maquetar: antes no se sabe dónde cae la línea.
                 DispatchQueue.main.async { textView.center(range) }
@@ -167,8 +194,47 @@ final class ViewerTextView: NSTextView {
     var onEscape: (() -> Void)?
 
     /// La del visor si tiene el teclado en la ventana activa.
+    /// También con el foco en su barra de buscar: entonces el first responder es el editor de
+    /// campo de la ventana, y se sube desde el campo hasta la vista de desplazamiento del visor.
     static var focused: ViewerTextView? {
-        NSApp.keyWindow?.firstResponder as? ViewerTextView
+        guard let responder = NSApp.keyWindow?.firstResponder else { return nil }
+        if let viewer = responder as? ViewerTextView { return viewer }
+        var view: NSView? = if let editor = responder as? NSTextView, editor.isFieldEditor {
+            editor.delegate as? NSView
+        } else {
+            responder as? NSView
+        }
+        while let current = view {
+            if let scroll = current as? NSScrollView, let viewer = scroll.documentView as? ViewerTextView {
+                return viewer
+            }
+            view = current.superview
+        }
+        return nil
+    }
+
+    /// El primer carácter de la parte visible.
+    var firstVisibleCharacter: Int? {
+        guard let layoutManager, let textContainer, (textStorage?.length ?? 0) > 0 else { return nil }
+        var rect = visibleRect
+        rect.origin.y -= textContainerOrigin.y
+        let glyphs = layoutManager.glyphRange(forBoundingRect: rect, in: textContainer)
+        return layoutManager.characterIndexForGlyph(at: glyphs.location)
+    }
+
+    /// Desplaza para que la línea de `character` quede arriba.
+    func scrollToTop(of character: Int) {
+        guard let rect = lineRect(for: NSRange(location: character, length: 0)) else { return }
+        scrollClip(to: rect.minY)
+    }
+
+    /// Lleva el clip a `y`, sin pasar del final (si no, queda hueco en blanco debajo).
+    private func scrollClip(to y: CGFloat) {
+        guard let clip = enclosingScrollView?.contentView else { return }
+        var bounds = clip.bounds
+        bounds.origin = NSPoint(x: 0, y: max(0, y))
+        clip.scroll(to: clip.constrainBoundsRect(bounds).origin)
+        enclosingScrollView?.reflectScrolledClipView(clip)
     }
 
     override func cancelOperation(_ sender: Any?) {
@@ -203,9 +269,7 @@ final class ViewerTextView: NSTextView {
 
     func center(_ range: NSRange) {
         guard let rect = lineRect(for: range), let clip = enclosingScrollView?.contentView else { return }
-        let y = max(0, rect.midY - clip.bounds.height / 2)
-        clip.scroll(to: NSPoint(x: 0, y: y))
-        enclosingScrollView?.reflectScrolledClipView(clip)
+        scrollClip(to: rect.midY - clip.bounds.height / 2)
         setSelectedRange(NSRange(location: range.location, length: 0))
     }
 }
@@ -272,6 +336,9 @@ final class LineNumberRuler: NSRulerView {
 /// Markdown con formato para el visor: títulos, énfasis, código, listas y citas. Lo que no
 /// entiende (tablas, imágenes) queda como texto.
 enum MarkdownRenderer {
+    /// Por encima (unidades UTF-16) no se da formato: tardaría segundos en el hilo principal.
+    static let maxLength = 100_000
+
     static func render(_ source: String) -> NSAttributedString {
         let body = NSFont.systemFont(ofSize: 13)
         let textColor = NSColor(dark: 0xE8E9EB, light: 0x1C1D20)
@@ -304,8 +371,12 @@ enum MarkdownRenderer {
                     color = NSColor(dark: 0x9DA0A7, light: 0x575A61)
                 case .listItem(let ordinal):
                     listDepth += 1
-                    if component.identity != lastListItem, block != lastBlock {
-                        let ordered = components.contains { if case .orderedList = $0.kind { true } else { false } }
+                    // Los componentes van de dentro afuera: la viñeta es la del elemento más interno,
+                    // y si es numerada lo dice su lista, que es el componente siguiente.
+                    if listDepth == 1, component.identity != lastListItem, block != lastBlock {
+                        let index = components.firstIndex { $0.identity == component.identity } ?? 0
+                        let parent = components.indices.contains(index + 1) ? components[index + 1].kind : nil
+                        let ordered = if case .orderedList = parent { true } else { false }
                         prefix = ordered ? "\(ordinal). " : "• "
                         lastListItem = component.identity
                     }
