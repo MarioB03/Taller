@@ -106,6 +106,7 @@ extension AppModel {
             switch result {
             case .repo(let info):
                 // Sin `commonDir` (su `rev-parse` falló) no se sabe el repo: nada cambia.
+                if let changed = info.changedPaths { self.fileClaims.gitChanged(changed, for: id) }
                 guard let common = info.commonDir else { break }
                 if s.isLinkedWorktree != info.isLinkedWorktree { s.isLinkedWorktree = info.isLinkedWorktree }
                 self.setProjectKey(ProjectIdentity.key(path: url.path, commonDir: common), for: id)

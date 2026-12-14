@@ -47,6 +47,7 @@ extension AppModel {
             s.lastTool = (tool, activity)
             s.toolsInFlight += 1
             s.answeredSinceToolStart = false
+            if let path = hook.editedFilePath { claimFile(path, by: id) }
         case .postToolUse:
             s.toolsInFlight = max(0, s.toolsInFlight - 1)
         case .permissionPrompt(let message):
@@ -77,6 +78,7 @@ extension AppModel {
         if let path = hook.transcriptPath,
            s.usageReader?.path != path {
             // Otra conversación (sesión nueva, `/clear`, `--resume` de otra): se empieza de cero.
+            fileClaims.release(id)
             s.usageReader = TranscriptUsageReader(path: path)
             s.tokenUsage = nil
             s.contextTokens = nil
@@ -127,6 +129,7 @@ extension AppModel {
     /// terminado): la sesión vuelve a ser una terminal, sin rastro de la conversación.
     func releaseHostedClaude(_ s: SessionModel) {
         guard s.hostsClaude else { return }
+        fileClaims.release(s.id)
         s.lastTool = nil
         s.toolsInFlight = 0
         setStatus(s, s.status.reduce(.processExited, now: Date()))
@@ -140,6 +143,15 @@ extension AppModel {
         s.reportedContextPercent = nil
         s.programInForeground = false
         updateDockBadge()
+    }
+
+    /// Claude Code de `id` va a editar `path`: se apunta y se avisa de los choques nuevos, a cada
+    /// sesión implicada con el nombre de la otra.
+    private func claimFile(_ path: String, by id: UUID) {
+        for notice in fileClaims.claim(path, by: id) {
+            guard let target = session(notice.session), let other = session(notice.clash.other) else { continue }
+            notifier.notifyClash(session: target, path: path, otherName: other.displayName)
+        }
     }
 
     /// La shell de la terminal ha terminado.

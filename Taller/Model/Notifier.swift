@@ -90,8 +90,24 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             content.body = "Ha terminado"
         }
         content.sound = .default
-        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
+        post(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
+    }
 
+    /// Otra sesión (`otherName`) ha editado `path`, que `session` también tiene. Uno por sesión y
+    /// fichero; quien decide que es la primera vez es `FileClaims`. Al pulsarlo se abre la sesión.
+    func notifyClash(session: SessionModel, path: String, otherName: String) {
+        guard Self.isEnabled else { return }
+        let content = UNMutableNotificationContent()
+        content.title = session.displayName
+        content.body = "\((path as NSString).lastPathComponent) también lo editó \(otherName)"
+        content.userInfo = [Self.sessionKey: session.id.uuidString]
+        content.sound = .default
+        post(UNNotificationRequest(identifier: "\(session.id.uuidString)-choque-\(path)", content: content,
+                                   trigger: nil))
+    }
+
+    /// Pide la autorización la primera vez y publica el aviso.
+    private func post(_ request: UNNotificationRequest) {
         Task {
             let center = UNUserNotificationCenter.current()
             do {
