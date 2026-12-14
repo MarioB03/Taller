@@ -120,7 +120,7 @@ struct SessionRow: View {
             Button("Mover abajo") { moveDown?() }.disabled(moveDown == nil)
         }
         // Lo que es de Claude Code no tiene sentido en una terminal.
-        if session.kind == .claude {
+        if session.recordKind == .claude {
             Button("Argumentos de Claude Code…") { actions.editArguments(session.id) }
             Button("Retomar otra conversación…") { actions.resumeConversation(from: session.id) }
         }

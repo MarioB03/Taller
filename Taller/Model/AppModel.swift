@@ -295,6 +295,8 @@ final class AppModel {
     private var sessionsURL: URL { supportURL.appendingPathComponent("sessions.json") }
     private var settingsURL: URL { supportURL.appendingPathComponent("claude-settings.json") }
     var socketURL: URL { supportURL.appendingPathComponent("taller.sock") }
+    /// `ZDOTDIR` de las terminales con zsh (ver `ShellIntegration`).
+    private var zshURL: URL { supportURL.appendingPathComponent("zsh", isDirectory: true) }
     @ObservationIgnored var hookServer: HookServer?
     @ObservationIgnored var loops: [Task<Void, Never>] = []
     @ObservationIgnored var defaultsObserver: (any NSObjectProtocol)?
@@ -334,6 +336,12 @@ final class AppModel {
                                                     to: supportURL.appendingPathComponent("claude-settings.json"))
         } catch {
             AppLog.error("No se pudo escribir claude-settings.json: \(error.localizedDescription)", category: "AppModel")
+        }
+        do {
+            // Para que un `claude` escrito a mano en la terminal también mande los hooks.
+            try ShellIntegration.install(in: supportURL.appendingPathComponent("zsh", isDirectory: true))
+        } catch {
+            AppLog.error("No se pudo escribir la integración con zsh: \(error.localizedDescription)", category: "AppModel")
         }
 
         registry = SessionRegistry.load(from: supportURL.appendingPathComponent("sessions.json"))
@@ -728,7 +736,7 @@ final class AppModel {
         let terminal = TerminalSession(
             record: record,
             command: command,
-            extraEnv: ["TALLER_SOCKET": socketURL.path]
+            extraEnv: terminalExtraEnv()
         )
         terminal.onKeypress = { [weak self, weak s] dismissesDialog in
             guard let s else { return }
@@ -760,6 +768,15 @@ final class AppModel {
         terminal.start()
     }
 
+    /// Entorno propio de Taller para la terminal de una sesión: el socket de los hooks y, con zsh,
+    /// la integración que hace que un `claude` escrito a mano los mande (`ShellIntegration`).
+    private func terminalExtraEnv() -> [String: String] {
+        var env = ShellIntegration.environment(base: ProcessInfo.processInfo.environment,
+                                               directory: zshURL.path, settingsPath: settingsURL.path)
+        env["TALLER_SOCKET"] = socketURL.path
+        return env
+    }
+
     /// Vuelve a abrir una sesión cuya shell ha terminado, en modo `.restore`. Crea una
     /// `TerminalSession` nueva: el PTY anterior ya no existe.
     func relaunch(_ id: UUID) {
@@ -775,7 +792,7 @@ final class AppModel {
         // Al terminar la shell se marcó `claudeWasRunning = false`; para que `.restore`
         // retome la conversación (`--resume <id>` o `--continue`) y no abra solo la shell.
         // Una terminal solo vuelve a abrir su shell.
-        if s.kind == .claude { setClaudeWasRunning(true, id: id) }
+        if s.recordKind == .claude { setClaudeWasRunning(true, id: id) }
         launchIfNeeded(id)
     }
 
@@ -785,7 +802,7 @@ final class AppModel {
     /// unos tests…): la orden le llegaría a él.
     @discardableResult
     func openClaude(_ id: UUID) -> Bool {
-        guard let s = session(id), s.kind == .claude, s.status == .claudeExited, !s.shellExited,
+        guard let s = session(id), s.recordKind == .claude, s.status == .claudeExited, !s.shellExited,
               let terminal = s.terminal,
               let record = registry.records.first(where: { $0.id == id }) else { return true }
         guard terminal.shellIsInForeground != false else { return false }

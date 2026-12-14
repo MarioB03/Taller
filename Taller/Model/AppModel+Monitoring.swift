@@ -31,10 +31,14 @@ extension AppModel {
     /// o esperando para siempre. Si en dos comprobaciones seguidas la shell está sola en primer
     /// plano, Claude Code ya no está. Solo mira las que trabajan o esperan: una llamada al
     /// sistema y un recorrido de procesos por sesión, sin git.
+    ///
+    /// En una terminal con un `claude` a mano dentro mira también las que están paradas: si
+    /// muere sin `SessionEnd`, la fila debe volver a ser una terminal.
     func detectVanishedClaude() {
         for s in sessions where s.kind == .claude && !s.shellExited {
             switch s.status {
             case .working, .waiting: break
+            case .idle where s.hostsClaude: break
             default:
                 s.shellForegroundChecks = 0
                 continue
@@ -51,14 +55,16 @@ extension AppModel {
             s.toolsInFlight = 0
             setStatus(s, s.status.reduce(.processExited, now: Date()))
             setPendingPermission(s, nil)
-            setClaudeWasRunning(false, id: s.id)
+            if s.recordKind == .claude { setClaudeWasRunning(false, id: s.id) }
+            releaseHostedClaude(s)
         }
     }
 
     // MARK: Programa en primer plano
 
     /// Con Claude Code cerrado (shell viva), mira si hay un programa delante de la shell. Un
-    /// `claude` escrito a mano no lleva el `--settings` de Taller y no manda hooks: sin esto la
+    /// `claude` escrito a mano en zsh lleva los hooks (`ShellIntegration`), pero en otra shell, con
+    /// un `--settings` propio o lanzado por otro programa no los manda: sin esto la
     /// barra "Claude Code se ha cerrado" seguiría a la vista con él abierto. Se llama en cada
     /// vuelta del temporizador y poco después de cada tecla (Enter tras `claude` o `/exit`).
     func refreshForegroundProgram(_ s: SessionModel) {

@@ -23,8 +23,9 @@ final class SessionModel: Identifiable {
     /// Comprobaciones seguidas con la shell sola en primer plano mientras trabajaba o esperaba
     /// (`AppModel.detectVanishedClaude`).
     @ObservationIgnored var shellForegroundChecks = 0
-    /// Con Claude Code cerrado, hay un programa delante de la shell: casi siempre un `claude`
-    /// lanzado a mano, que sin `--settings` no manda hooks y no saca la sesión de `.claudeExited`.
+    /// Con Claude Code cerrado, hay un programa delante de la shell: p. ej. un `claude` lanzado a
+    /// mano sin los hooks de Taller (fuera de zsh o con su propio `--settings`), que no saca la
+    /// sesión de `.claudeExited`.
     /// Oculta la barra "Claude Code se ha cerrado". Lo mantiene `AppModel.refreshForegroundProgram`.
     var programInForeground = false
     var git: GitInfo?
@@ -102,8 +103,15 @@ final class SessionModel: Identifiable {
     @ObservationIgnored var gitRefreshPending = false
 
     nonisolated var id: UUID { record.id }
-    /// Claude Code o terminal; no cambia en la vida de la sesión.
-    var kind: SessionKind { record.kind }
+    /// Claude Code o terminal tal como se creó; no cambia en la vida de la sesión. Para lo que es
+    /// del registro (argumentos, retomar conversaciones, `claudeWasRunning`).
+    var recordKind: SessionKind { record.kind }
+    /// Una terminal con un Claude Code arrancado a mano dentro (ver `HostedClaude`). Lo mantiene
+    /// `AppModel` con los hooks y se apaga al salir Claude o la shell.
+    var hostsClaude = false
+    /// Cómo se trata ahora: una terminal con Claude dentro cuenta como sesión de Claude Code
+    /// (estado en vivo, actividad, contexto, avisos).
+    var kind: SessionKind { HostedClaude.effectiveKind(record.kind, hosting: hostsClaude) }
 
     /// Nombre de la carpeta y, si hay otra sesión de la misma antes en la lista, ` · N`. Lo
     /// mantiene `AppModel.refreshNames()`.

@@ -30,8 +30,16 @@ extension AppModel {
 
     private func handle(_ hook: ParsedHook) {
         // Siempre por TALLER_SESSION_ID, nunca por el session_id de Claude Code.
-        // Una terminal ignora los hooks (llegarían si se lanza `claude` a mano dentro de ella).
-        guard let s = session(hook.tallerSessionID), s.kind.followsClaudeStatus, let event = hook.event else { return }
+        guard let s = session(hook.tallerSessionID), let event = hook.event else { return }
+        // Un `claude` escrito a mano en una terminal (lleva los hooks por `ShellIntegration`): con
+        // `SessionStart` la terminal pasa a seguirlo como una sesión de Claude Code.
+        let hosts = HostedClaude.reduce(s.hostsClaude, kind: s.recordKind, event: event)
+        if hosts && !s.hostsClaude {
+            s.hostsClaude = true
+            // Cerrado de partida, como una sesión de Claude Code con Claude ya salido.
+            s.status = .claudeExited
+        }
+        guard s.kind.followsClaudeStatus else { return }
         let id = s.id
         // Antes de `setStatus`: el aviso del sistema ya sale con los botones del permiso.
         switch event {
@@ -80,7 +88,8 @@ extension AppModel {
         switch event {
         case .sessionStart(let claudeSessionID, _):
             // Solo se guarda si cambia algo: al restaurar N sesiones serían N escrituras iguales.
-            if let record = registry.records.first(where: { $0.id == id }),
+            // Una terminal no guarda nada: al reabrirla sigue abriendo solo la shell.
+            if s.recordKind == .claude, let record = registry.records.first(where: { $0.id == id }),
                (claudeSessionID != nil && record.claudeSessionID != claudeSessionID) || !record.claudeWasRunning {
                 registry.update(id: id) { record in
                     if let claudeSessionID { record.claudeSessionID = claudeSessionID }
@@ -93,7 +102,7 @@ extension AppModel {
             // El tema de la sesión (último prompt) se ve sin esperar al final de la respuesta.
             refreshUsage(id)
         case .processExited:
-            setClaudeWasRunning(false, id: id)
+            if s.recordKind == .claude { setClaudeWasRunning(false, id: id) }
         case .postToolUse:
             // Solo si la herramienta puede tocar el árbol y la sesión se ve: el resto se pone al
             // día con `Stop` o al seleccionarla. Son 4 o 5 procesos de git por herramienta.
@@ -111,6 +120,26 @@ extension AppModel {
         default:
             break
         }
+        if s.hostsClaude && !hosts { releaseHostedClaude(s) }
+    }
+
+    /// El Claude Code escrito a mano en una terminal ha salido (o ha desaparecido, o la shell ha
+    /// terminado): la sesión vuelve a ser una terminal, sin rastro de la conversación.
+    func releaseHostedClaude(_ s: SessionModel) {
+        guard s.hostsClaude else { return }
+        s.lastTool = nil
+        s.toolsInFlight = 0
+        setStatus(s, s.status.reduce(.processExited, now: Date()))
+        setPendingPermission(s, nil)
+        s.hostsClaude = false
+        s.usageReader = nil
+        s.tokenUsage = nil
+        s.contextTokens = nil
+        s.conversationTitle = nil
+        s.lastPrompt = nil
+        s.reportedContextPercent = nil
+        s.programInForeground = false
+        updateDockBadge()
     }
 
     /// La shell de la terminal ha terminado.
@@ -118,7 +147,8 @@ extension AppModel {
         guard let s = session(id) else { return }
         s.shellExited = true
         setStatus(s, s.status.reduce(.processExited, now: Date()))
-        if s.kind == .claude { setClaudeWasRunning(false, id: id) }
+        releaseHostedClaude(s)
+        if s.recordKind == .claude { setClaudeWasRunning(false, id: id) }
     }
 
     func setClaudeWasRunning(_ value: Bool, id: UUID) {
@@ -128,7 +158,8 @@ extension AppModel {
     }
 
     /// Único punto donde cambia el estado por eventos: compara antes y después para avisar.
-    /// Una terminal no cambia nunca por aquí (ni hooks ni teclas): nunca espera ni avisa.
+    /// Una terminal no cambia nunca por aquí (ni hooks ni teclas): nunca espera ni avisa. Salvo
+    /// mientras tiene dentro un `claude` escrito a mano (`hostsClaude`): entonces es como una de Claude.
     func setStatus(_ s: SessionModel, _ new: SessionStatus) {
         guard s.kind.followsClaudeStatus else { return }
         let old = s.status

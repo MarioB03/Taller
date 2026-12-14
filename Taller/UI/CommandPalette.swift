@@ -90,7 +90,7 @@ struct CommandPalette: View {
         if actions.focused?.git != nil, PaletteSearch.matches(query, fields: [Self.worktreeTitle, "worktree"]) {
             result.append(.worktree)
         }
-        if actions.focused?.kind == .claude, PaletteSearch.matches(query, fields: [Self.resumeTitle, "retomar", "resume"]) {
+        if actions.focused?.recordKind == .claude, PaletteSearch.matches(query, fields: [Self.resumeTitle, "retomar", "resume"]) {
             result.append(.resume)
         }
         if PaletteSearch.matches(query, fields: [Self.statsTitle, "uso", "tokens"]) { result.append(.stats) }

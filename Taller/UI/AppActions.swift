@@ -45,7 +45,7 @@ struct AppActions {
 
     /// Abre la hoja de argumentos de Claude Code de la sesión. Una terminal no tiene.
     func editArguments(_ id: UUID) {
-        guard windowIsVisible, model.session(id)?.kind == .claude else { return }
+        guard windowIsVisible, model.session(id)?.recordKind == .claude else { return }
         dismissOverlays()
         window.findOpen = false
         window.editingArguments = id
