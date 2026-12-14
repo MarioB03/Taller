@@ -342,3 +342,13 @@ Como las demás sesiones
 - [ ] Con sesiones activas, *Instalar y volver a abrir* pasa por el aviso de salida; si se cancela, Taller sigue abierta.
 - [ ] Tras actualizar, Taller se reabre sola en la versión nueva y las sesiones se retoman.
 - [ ] Sin red, *Buscar actualizaciones…* muestra un error y la app sigue funcionando.
+
+## Aviso de choques
+
+- [ ] Dos sesiones de Claude Code en la misma carpeta; que las dos editen el mismo fichero: las dos filas llevan el triángulo naranja y su ayuda dice el fichero y la otra sesión.
+- [ ] Sale un aviso del sistema la primera vez, y no otra vez por más ediciones del mismo fichero.
+- [ ] Clic en el aviso abre la sesión; clic derecho › *Ir a …* lleva a la otra.
+- [ ] Commit del fichero (o descartarlo): tras el siguiente turno de Claude, el triángulo desaparece.
+- [ ] `/clear` en una de las dos o cerrarla: el triángulo desaparece en la otra.
+- [ ] Una sesión en un worktree del mismo repo editando el mismo fichero relativo no marca nada.
+- [ ] Un fichero editado solo con `sed -i` desde `Bash` no marca nada (limitación conocida).

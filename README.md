@@ -312,6 +312,24 @@ Claude Code. *Cerrar y eliminar worktree…* cierra la sesión y hace `git workt
 niega si hay cambios sin commitear; la rama se conserva).
 </details>
 
+<details>
+<summary><b>Aviso de choques</b> — dos sesiones han editado el mismo fichero</summary>
+
+<br>
+
+Si Claude Code edita en una sesión un fichero que otra sesión ya había editado, las dos filas llevan
+un triángulo naranja con el fichero y la otra sesión (`AppModel.swift también lo editó ACME2 · 2`),
+y sale un aviso del sistema la primera vez por fichero. Clic derecho › *Ir a ACME2 · 2* lleva a la
+otra; *Nueva sesión en un worktree…* separa el trabajo. Solo avisa: nunca frena a Claude Code.
+
+- Cuenta lo que Claude Code edita con Edit, MultiEdit, Write y NotebookEdit. No ve lo que cambia
+  un `Bash` (`sed -i`, `git checkout`…), la shell auxiliar ni un editor externo.
+- Se compara la ruta completa: dos worktrees del mismo repo nunca chocan.
+- Una sesión deja de tener un fichero cuando git deja de verlo cambiado (commit o descartado), al
+  empezar otra conversación (`/clear`, retomar otra) o al cerrarla. Un fichero nuevo sin
+  seguimiento se queda hasta que cambia la conversación.
+</details>
+
 ### Terminal
 
 <details>

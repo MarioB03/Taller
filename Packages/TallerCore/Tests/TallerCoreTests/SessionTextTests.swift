@@ -192,4 +192,18 @@ import Testing
         #expect(SessionText.rowDetail(.claudeExited, kind: .claude, topic: "t", folder: "f",
                                       waitingSince: nil, now: now) == "Claude Code cerrado")
     }
+
+    @Test func ayudaDeChoque() {
+        let a = UUID(), b = UUID()
+        let name: (UUID) -> String = { $0 == a ? "ACME2 · 2" : "ACME2 · 3" }
+        #expect(SessionText.clashHelp([FileClash(path: "/r/AppModel.swift", other: a)], name: name)
+                == "AppModel.swift también lo editó ACME2 · 2")
+        #expect(SessionText.clashHelp([FileClash(path: "/r/A.swift", other: a),
+                                       FileClash(path: "/r/B.swift", other: a)], name: name)
+                == "A.swift y 1 más también los editó ACME2 · 2")
+        #expect(SessionText.clashHelp([FileClash(path: "/r/A.swift", other: a),
+                                       FileClash(path: "/r/A.swift", other: b)], name: name)
+                == "A.swift también lo editaron ACME2 · 2 y ACME2 · 3")
+        #expect(SessionText.clashHelp([], name: name) == "")
+    }
 }
