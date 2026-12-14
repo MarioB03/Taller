@@ -183,6 +183,8 @@ private enum SyntaxColors {
         case .string: NSColor(dark: 0xE6A673, light: 0xC41A16)
         case .comment: NSColor(dark: 0x7D8088, light: 0x6F727A)
         case .number: NSColor(dark: 0x8FB4FF, light: 0x1C00CF)
+        case .tag: NSColor(dark: 0x6BD5F0, light: 0x0B4F79)
+        case .attribute: NSColor(dark: 0xE8C27A, light: 0x815F03)
         }
     }
 }

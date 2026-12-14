@@ -43,6 +43,45 @@ import Testing
         #expect(tokens("{\"a\": true, \"b\": -1.5}", .json) == ["string:\"a\"", "keyword:true", "string:\"b\"", "number:-1.5"])
     }
 
+    @Test func htmlCssYSqlPorExtension() {
+        #expect(SyntaxHighlighter.language(forPath: "/r/index.html") == .markup)
+        #expect(SyntaxHighlighter.language(forPath: "/r/Info.plist") == .markup)
+        #expect(SyntaxHighlighter.language(forPath: "/r/icono.svg") == .markup)
+        #expect(SyntaxHighlighter.language(forPath: "/r/estilo.css") == .css)
+        #expect(SyntaxHighlighter.language(forPath: "/r/estilo.scss") == .css)
+        #expect(SyntaxHighlighter.language(forPath: "/r/consulta.SQL") == .sql)
+    }
+
+    @Test func htmlEtiquetasAtributosYComentarios() {
+        #expect(tokens("<a href=\"/x\">Hola</a>", .markup)
+            == ["tag:a", "attribute:href", "string:\"/x\"", "tag:a"])
+        #expect(tokens("<!-- nota --><br/>", .markup) == ["comment:<!-- nota -->", "tag:br"])
+        #expect(tokens("<!DOCTYPE html>", .markup) == ["keyword:!DOCTYPE"])
+        // El texto fuera de las etiquetas no se colorea, aunque tenga comillas.
+        #expect(tokens("<p>dice \"hola\"</p>", .markup) == ["tag:p", "tag:p"])
+        #expect(tokens("<input disabled value='a b'>", .markup)
+            == ["tag:input", "attribute:disabled", "attribute:value", "string:'a b'"])
+    }
+
+    @Test func cssSelectoresPropiedadesYValores() {
+        #expect(tokens(".boton, #id a { color: #fff; margin: 4px 0; }", .css)
+            == ["tag:.boton", "tag:#id", "tag:a", "attribute:color", "number:#fff", "attribute:margin", "number:4px", "number:0"])
+        #expect(tokens("/* c */ @media (max-width: 600px) {}", .css)
+            == ["comment:/* c */", "keyword:@media", "attribute:max-width", "number:600px"])
+        #expect(tokens("a { content: \"x\" !important }", .css)
+            == ["tag:a", "attribute:content", "string:\"x\"", "keyword:!important"])
+        // En las reglas anidadas (SCSS) un `&:hover` sigue siendo selector.
+        #expect(tokens("a { &:hover { color: red } }", .css)
+            == ["tag:a", "tag:&:hover", "attribute:color"])
+    }
+
+    @Test func sqlSinDistinguirMayusculas() {
+        #expect(tokens("SELECT nombre FROM t WHERE id = 3 -- fin", .sql)
+            == ["keyword:SELECT", "keyword:FROM", "keyword:WHERE", "number:3", "comment:-- fin"])
+        #expect(tokens("select count(*) from t where n = 'O''Brien'", .sql)
+            == ["keyword:select", "keyword:count", "keyword:from", "keyword:where", "string:'O''Brien'"])
+    }
+
     @Test func losRangosSonUTF16() {
         #expect(tokens("let ñ = \"🙂\"", .cLike(.swift)) == ["keyword:let", "string:\"🙂\""])
     }
