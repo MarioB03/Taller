@@ -30,8 +30,9 @@ public struct ParsedHook: Sendable {
     public let transcriptPath: String?
     /// `tool_name` de un `PreToolUse` o `PostToolUse`.
     public let toolName: String?
-    /// Ruta absoluta normalizada (`normalizedPath(_:)`) del fichero que Claude Code va a editar:
-    /// solo en `PreToolUse` de `editingTools`. `nil` en el resto o con una ruta relativa.
+    /// Ruta absoluta normalizada (`normalizedPath(_:)`) del fichero que Claude Code acaba de editar:
+    /// solo en `PostToolUse` de `editingTools` (no en `PreToolUse`: la edición aún puede denegarse
+    /// o fallar, y `PostToolUse` solo llega si salió bien). `nil` en el resto o con una ruta relativa.
     public let editedFilePath: String?
 
     public init(_ envelope: HookEnvelope) {
@@ -50,7 +51,7 @@ public struct ParsedHook: Sendable {
     ]
 
     private static func editedFilePath(event: String, toolName: String?, input: [String: Any]?) -> String? {
-        guard event == "PreToolUse", let toolName, let key = editingTools[toolName],
+        guard event == "PostToolUse", let toolName, let key = editingTools[toolName],
               let path = input?[key] as? String, path.hasPrefix("/") else { return nil }
         return normalizedPath(path)
     }

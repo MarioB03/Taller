@@ -118,8 +118,8 @@ struct SessionRow: View {
         let others = clashes.map(\.other).reduce(into: [UUID]()) { if !$0.contains($1) { $0.append($1) } }
         if !others.isEmpty {
             ForEach(others, id: \.self) { other in
-                if let s = model.session(other) {
-                    Button("Ir a \(s.displayName)") { actions.select(other) }
+                if model.session(other) != nil {
+                    Button("Ir a \(model.rowTitle(for: other))") { actions.select(other) }
                 }
             }
             Divider()
@@ -269,7 +269,7 @@ struct SessionRow: View {
     private var clashes: [FileClash] { model.fileClaims.clashes(for: session.id) }
 
     private var clashText: String {
-        SessionText.clashHelp(clashes) { model.session($0)?.displayName ?? "otra sesión" }
+        SessionText.clashHelp(clashes) { model.session($0) == nil ? "otra sesión" : model.rowTitle(for: $0) }
     }
 
     /// Triángulo naranja si hay choques; las acciones están en el menú contextual de la fila.

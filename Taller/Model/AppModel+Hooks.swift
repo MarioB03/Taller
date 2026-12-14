@@ -47,7 +47,6 @@ extension AppModel {
             s.lastTool = (tool, activity)
             s.toolsInFlight += 1
             s.answeredSinceToolStart = false
-            if let path = hook.editedFilePath { claimFile(path, by: id) }
         case .postToolUse:
             s.toolsInFlight = max(0, s.toolsInFlight - 1)
         case .permissionPrompt(let message):
@@ -106,6 +105,8 @@ extension AppModel {
         case .processExited:
             if s.recordKind == .claude { setClaudeWasRunning(false, id: id) }
         case .postToolUse:
+            // Después del cambio de conversación de arriba, que suelta lo de la anterior.
+            if let path = hook.editedFilePath { claimFile(path, by: id) }
             // Solo si la herramienta puede tocar el árbol y la sesión se ve: el resto se pone al
             // día con `Stop` o al seleccionarla. Son 4 o 5 procesos de git por herramienta.
             if hook.mayChangeWorkingTree, visibleIDs.contains(id) { refreshGit(id) }
@@ -145,12 +146,13 @@ extension AppModel {
         updateDockBadge()
     }
 
-    /// Claude Code de `id` va a editar `path`: se apunta y se avisa de los choques nuevos, a cada
-    /// sesión implicada con el nombre de la otra.
+    /// Claude Code de `id` ha editado `path`: se apunta y se avisa de los choques nuevos, uno por
+    /// pareja y fichero, a la sesión que acaba de editar con el nombre de la otra.
     private func claimFile(_ path: String, by id: UUID) {
         for notice in fileClaims.claim(path, by: id) {
-            guard let target = session(notice.session), let other = session(notice.clash.other) else { continue }
-            notifier.notifyClash(session: target, path: path, otherName: other.displayName)
+            guard let target = session(notice.session), session(notice.clash.other) != nil else { continue }
+            // El nombre de la otra como sale en la barra (nombre propio o rama), para encontrarla.
+            notifier.notifyClash(session: target, path: path, otherName: rowTitle(for: notice.clash.other))
         }
     }
 

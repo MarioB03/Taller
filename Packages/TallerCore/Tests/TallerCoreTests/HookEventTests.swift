@@ -172,24 +172,25 @@ import Testing
 
     @Test func editedFilePathEnEdicion() {
         for tool in ["Edit", "MultiEdit", "Write"] {
-            let h = hook("PreToolUse", #"{"tool_name":"\#(tool)","tool_input":{"file_path":"/a/b/../c/X.swift"}}"#)
+            let h = hook("PostToolUse", #"{"tool_name":"\#(tool)","tool_input":{"file_path":"/a/b/../c/X.swift"}}"#)
             #expect(h.editedFilePath == "/a/c/X.swift")
         }
-        let nb = hook("PreToolUse", #"{"tool_name":"NotebookEdit","tool_input":{"notebook_path":"/a/n.ipynb"}}"#)
+        let nb = hook("PostToolUse", #"{"tool_name":"NotebookEdit","tool_input":{"notebook_path":"/a/n.ipynb"}}"#)
         #expect(nb.editedFilePath == "/a/n.ipynb")
     }
 
     @Test func editedFilePathNilFueraDeEdicion() {
-        #expect(hook("PreToolUse", #"{"tool_name":"Read","tool_input":{"file_path":"/a/X.swift"}}"#).editedFilePath == nil)
-        #expect(hook("PostToolUse", #"{"tool_name":"Edit","tool_input":{"file_path":"/a/X.swift"}}"#).editedFilePath == nil)
-        #expect(hook("PreToolUse", #"{"tool_name":"Edit","tool_input":{"file_path":"relativo.swift"}}"#).editedFilePath == nil)
-        #expect(hook("PreToolUse", "{roto").editedFilePath == nil)
+        #expect(hook("PostToolUse", #"{"tool_name":"Read","tool_input":{"file_path":"/a/X.swift"}}"#).editedFilePath == nil)
+        // Antes de ejecutarse puede denegarse o fallar: solo cuenta lo que ya se hizo.
+        #expect(hook("PreToolUse", #"{"tool_name":"Edit","tool_input":{"file_path":"/a/X.swift"}}"#).editedFilePath == nil)
+        #expect(hook("PostToolUse", #"{"tool_name":"Edit","tool_input":{"file_path":"relativo.swift"}}"#).editedFilePath == nil)
+        #expect(hook("PostToolUse", "{roto").editedFilePath == nil)
     }
 
     @Test func editedFilePathResuelveEnlaces() {
         // /tmp es un enlace a /private/tmp en macOS: las dos formas tienen que dar la misma ruta.
-        let corta = hook("PreToolUse", #"{"tool_name":"Write","tool_input":{"file_path":"/tmp/x-choques.txt"}}"#)
-        let larga = hook("PreToolUse", #"{"tool_name":"Write","tool_input":{"file_path":"/private/tmp/x-choques.txt"}}"#)
+        let corta = hook("PostToolUse", #"{"tool_name":"Write","tool_input":{"file_path":"/tmp/x-choques.txt"}}"#)
+        let larga = hook("PostToolUse", #"{"tool_name":"Write","tool_input":{"file_path":"/private/tmp/x-choques.txt"}}"#)
         #expect(corta.editedFilePath != nil)
         #expect(corta.editedFilePath == larga.editedFilePath)
     }
