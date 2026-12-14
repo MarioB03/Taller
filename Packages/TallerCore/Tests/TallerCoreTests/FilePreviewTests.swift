@@ -33,6 +33,41 @@ import Testing
         #expect(FilePreview.load(path: url.path) == .text(["hola", "mundo"]))
     }
 
+    @Test func enlaceAFicheroGrandeEsDemasiadoGrande() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("visor-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let big = dir.appendingPathComponent("grande.log")
+        try Data(count: FilePreview.maxBytes + 10).write(to: big)
+        let link = dir.appendingPathComponent("enlace.log")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: big)
+        #expect(FilePreview.load(path: link.path) == .tooLarge(bytes: FilePreview.maxBytes + 10))
+    }
+
+    @Test func enlaceAFicheroPequenoSeLee() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("visor-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("a.txt")
+        try Data("hola".utf8).write(to: file)
+        let link = dir.appendingPathComponent("b.txt")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+        #expect(FilePreview.load(path: link.path) == .text(["hola"]))
+    }
+
+    @Test(arguments: ["/dev/zero", "/dev/urandom", "/tmp"])
+    func loQueNoEsFicheroRegularEsIlegible(path: String) {
+        #expect(FilePreview.load(path: path) == .unreadable)
+    }
+
+    @Test func lineaLargaSeRecortaAlPintar() {
+        let long = String(repeating: "x", count: FilePreview.maxDisplayedLineLength + 5)
+        let shown = FilePreview.displayLine(long)
+        #expect(shown.count == FilePreview.maxDisplayedLineLength + 1)
+        #expect(shown.hasSuffix("…"))
+        #expect(FilePreview.displayLine("corta") == "corta")
+    }
+
     @Test func inexistenteEsIlegible() {
         #expect(FilePreview.load(path: "/no/existe/x.txt") == .unreadable)
     }

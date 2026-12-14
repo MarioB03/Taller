@@ -28,34 +28,38 @@ final class FileViewerModel {
     /// Empieza en `location`, sin historial (un ⌘clic nuevo).
     func open(_ location: FileLocation) {
         history.reset(to: location)
-        load()
+        load(changingLocation: true)
     }
 
     /// Entra en una carpeta o abre un fichero desde el propio visor.
     func navigate(to location: FileLocation) {
         history.go(to: location)
-        load()
+        load(changingLocation: true)
     }
 
     func goBack() {
         history.goBack()
-        load()
+        load(changingLocation: true)
     }
 
     func goUp() {
         history.goUp()
-        load()
+        load(changingLocation: true)
     }
 
     func reload() {
         load()
     }
 
-    private func load() {
+    /// `changingLocation`: se va a otro sitio. Lo de antes se quita en el acto: si no, la vista
+    /// del fichero anterior seguiría un momento con la ruta nueva en la cabecera y el fichero
+    /// nuevo heredaría su desplazamiento.
+    private func load(changingLocation: Bool = false) {
         guard let location = history.current else { return }
         token += 1
         let token = token
-        // Solo se pasa a "Leyendo…" si tarda: así recargar no parpadea.
+        if changingLocation { state = .loading }
+        // Al recargar solo se pasa a "Leyendo…" si tarda: así no parpadea.
         Task {
             try? await Task.sleep(for: .milliseconds(120))
             if token == self.token, finishedToken != token { state = .loading }

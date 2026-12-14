@@ -31,15 +31,30 @@ public enum FilePreview {
     }
 
     /// Lee el fichero de `path` si no pasa de `maxBytes`.
+    /// Solo ficheros regulares, siguiendo los enlaces simbólicos: un dispositivo (`/dev/zero`) o
+    /// una FIFO no acabarían nunca de leerse. Nunca lee más de `maxBytes + 1` bytes.
     public static func load(path: String) -> Content {
-        guard let attributes = try? FileManager.default.attributesOfItem(atPath: path),
-              attributes[.type] as? FileAttributeType != .typeDirectory else { return .unreadable }
+        let target = (path as NSString).resolvingSymlinksInPath
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: target),
+              attributes[.type] as? FileAttributeType == .typeRegular else { return .unreadable }
         let size = (attributes[.size] as? NSNumber)?.intValue ?? 0
         guard size <= maxBytes else { return .tooLarge(bytes: size) }
-        guard let data = FileManager.default.contents(atPath: path) else { return .unreadable }
+        guard let handle = FileHandle(forReadingAtPath: target) else { return .unreadable }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: maxBytes + 1) ?? Data() else { return .unreadable }
         // Pudo crecer entre la consulta del tamaño y la lectura.
         guard data.count <= maxBytes else { return .tooLarge(bytes: data.count) }
         return classify(data)
+    }
+
+    /// Caracteres de una línea que se pintan: una línea de 2 MB (`.min.js`, JSON en una línea)
+    /// bloquearía el hilo principal al maquetarla.
+    public static let maxDisplayedLineLength = 10_000
+
+    /// `line` tal como se pinta: recortada a `maxDisplayedLineLength` con `…` al final.
+    public static func displayLine(_ line: String) -> String {
+        guard line.count > maxDisplayedLineLength else { return line }
+        return line.prefix(maxDisplayedLineLength) + "…"
     }
 
     /// La línea a la que saltar, dentro del fichero: una línea de más va a la última. `nil` si no

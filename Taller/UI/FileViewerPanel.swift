@@ -195,8 +195,8 @@ private struct TextLines: View {
                 .font(Theme.mono(11))
                 .foregroundStyle(Theme.mutedText)
                 .frame(width: numberWidth, alignment: .trailing)
-            // Una línea vacía conserva su alto.
-            Text(text.isEmpty ? " " : text)
+            // Una línea vacía conserva su alto; una enorme se recorta (`FilePreview.displayLine`).
+            Text(text.isEmpty ? " " : FilePreview.displayLine(text))
                 .font(Theme.mono(12))
                 .fixedSize(horizontal: true, vertical: false)
         }
