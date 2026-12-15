@@ -63,12 +63,25 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         old: SessionStatus,
         new: SessionStatus,
         appIsActive: Bool,
-        isVisible: Bool
+        isVisible: Bool,
+        holdFinish: Bool = false
     ) {
         guard let kind = NotificationRule.shouldNotify(
-            old: old, new: new, appIsActive: appIsActive, isVisible: isVisible, enabled: Self.isEnabled
+            old: old, new: new, appIsActive: appIsActive, isVisible: isVisible, enabled: Self.isEnabled,
+            holdFinish: holdFinish
         ) else { return }
+        notify(kind, session: session)
+    }
 
+    /// El "Ha terminado" retenido mientras había subagentes en marcha (`SubagentGate`).
+    func notifyDeferredFinish(session: SessionModel, appIsActive: Bool, isVisible: Bool) {
+        guard let kind = NotificationRule.deferredFinish(
+            appIsActive: appIsActive, isVisible: isVisible, enabled: Self.isEnabled
+        ) else { return }
+        notify(kind, session: session)
+    }
+
+    private func notify(_ kind: NotificationKind, session: SessionModel) {
         let content = UNMutableNotificationContent()
         content.title = session.displayName
         // Uno por sesión: el aviso nuevo sustituye al anterior en el Centro de notificaciones en

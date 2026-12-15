@@ -53,6 +53,7 @@ extension AppModel {
             AppLog.error("Claude Code ya no está en la sesión \(s.id) y no avisó al salir", category: "AppModel")
             s.lastTool = nil
             s.toolsInFlight = 0
+            s.subagents.reset()
             setStatus(s, s.status.reduce(.processExited, now: Date()))
             setPendingPermission(s, nil)
             if s.recordKind == .claude { setClaudeWasRunning(false, id: s.id) }

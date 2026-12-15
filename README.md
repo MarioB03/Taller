@@ -171,6 +171,9 @@ y se aplican la próxima vez que se abra.
 Cada sesión muestra desde cuándo espera (`· hace 4 min`). También entra una sesión cuyo turno ha
 fallado por un error de la API (límite de uso, autenticación…), con el motivo y su aviso. El icono
 del **Dock** muestra cuántas sesiones esperan tu respuesta.
+
+Los subagentes no avisan: con subagentes en segundo plano, el "Ha terminado" llega una sola vez,
+cuando el agente principal acaba sin ninguno pendiente. Un permiso que pida un subagente sí avisa.
 </details>
 
 <details>

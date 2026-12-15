@@ -20,6 +20,8 @@ final class SessionModel: Identifiable {
     @ObservationIgnored var lastTool: (tool: String, activity: String)?
     @ObservationIgnored var toolsInFlight = 0
     @ObservationIgnored var answeredSinceToolStart = false
+    /// Subagentes en marcha y el aviso de fin que se les retiene. Lo mantiene `AppModel`.
+    @ObservationIgnored var subagents = SubagentGate()
     /// Comprobaciones seguidas con la shell sola en primer plano mientras trabajaba o esperaba
     /// (`AppModel.detectVanishedClaude`).
     @ObservationIgnored var shellForegroundChecks = 0

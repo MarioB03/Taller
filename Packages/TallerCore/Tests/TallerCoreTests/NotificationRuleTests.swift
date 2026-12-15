@@ -56,3 +56,28 @@ import Testing
         #expect(rule(working, idle, active: false, visible: false) == .finished)
     }
 }
+
+@Suite struct NotificationRuleSubagentTests {
+    private let t = Date(timeIntervalSinceReferenceDate: 1_000_000)
+
+    @Test func finRetenidoNoAvisaPeroLaEsperaSi() {
+        let working = SessionStatus.working(since: t, activity: "Pensando")
+        #expect(NotificationRule.shouldNotify(old: working, new: .idle(since: t), appIsActive: false,
+                                              isVisible: false, enabled: true, holdFinish: true) == nil)
+        #expect(NotificationRule.shouldNotify(old: working, new: .waiting(message: "p"), appIsActive: false,
+                                              isVisible: false, enabled: true, holdFinish: true) == .waiting(message: "p"))
+    }
+
+    @Test func isFinishSoloDeTrabajandoAReposo() {
+        let working = SessionStatus.working(since: t, activity: "x")
+        #expect(NotificationRule.isFinish(old: working, new: .idle(since: t)))
+        #expect(!NotificationRule.isFinish(old: .idle(since: t), new: .idle(since: t)))
+        #expect(!NotificationRule.isFinish(old: working, new: .waiting(message: "m")))
+    }
+
+    @Test func finDiferidoRespetaVisibilidadYAjuste() {
+        #expect(NotificationRule.deferredFinish(appIsActive: false, isVisible: true, enabled: true) == .finished)
+        #expect(NotificationRule.deferredFinish(appIsActive: true, isVisible: true, enabled: true) == nil)
+        #expect(NotificationRule.deferredFinish(appIsActive: false, isVisible: false, enabled: false) == nil)
+    }
+}
