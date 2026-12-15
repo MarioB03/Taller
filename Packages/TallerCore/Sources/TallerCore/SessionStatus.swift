@@ -68,7 +68,7 @@ public enum SessionStatus: Equatable, Sendable {
             if self == .claudeExited { return self }
             return .waiting(message: message)
 
-        case .statusLine:
+        case .statusLine, .subagentStart, .subagentStop:
             return self
 
         case .processExited:

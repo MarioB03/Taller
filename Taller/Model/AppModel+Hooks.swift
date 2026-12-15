@@ -61,6 +61,13 @@ extension AppModel {
             s.lastTool = nil
             s.toolsInFlight = 0
             if case .stopFailure = event { setPendingPermission(s, nil) }
+            // Claude Code nuevo o cerrado: sus subagentes ya no existen.
+            switch event {
+            case .processExited, .sessionStart(_, newProcess: true): s.subagents.reset()
+            default: break
+            }
+        case .subagentStart:
+            s.subagents.started()
         default:
             break
         }
@@ -110,7 +117,15 @@ extension AppModel {
             // Solo si la herramienta puede tocar el árbol y la sesión se ve: el resto se pone al
             // día con `Stop` o al seleccionarla. Son 4 o 5 procesos de git por herramienta.
             if hook.mayChangeWorkingTree, visibleIDs.contains(id) { refreshGit(id) }
+        case .subagentStop:
+            if s.subagents.stopped() { settleSubagentFinishSoon(id) }
         case .stop, .stopFailure:
+            // El principal ha cerrado un turno sin pasar por trabajando (solo texto al recoger el
+            // último subagente): el aviso retenido sale aquí.
+            if case .stop = event, s.subagents.settle() {
+                notifier.notifyDeferredFinish(session: s, appIsActive: NSApp.isActive,
+                                              isVisible: visibleIDs.contains(id))
+            }
             refreshGit(id)
             refreshUsage(id)
             dailyUsage.refresh()
@@ -126,6 +141,18 @@ extension AppModel {
         if s.hostsClaude && !hosts { releaseHostedClaude(s) }
     }
 
+    /// Ha terminado el último subagente con el aviso de fin retenido. Lo normal es que Claude Code
+    /// despierte al principal y su `Stop` dé el aviso; si a los pocos segundos sigue en reposo
+    /// (o el `SubagentStop` llegó después de ese `Stop`), se da aquí.
+    private func settleSubagentFinishSoon(_ id: UUID) {
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            guard let self, let s = self.session(id), case .idle = s.status, s.subagents.settle() else { return }
+            self.notifier.notifyDeferredFinish(session: s, appIsActive: NSApp.isActive,
+                                               isVisible: self.visibleIDs.contains(id))
+        }
+    }
+
     /// El Claude Code escrito a mano en una terminal ha salido (o ha desaparecido, o la shell ha
     /// terminado): la sesión vuelve a ser una terminal, sin rastro de la conversación.
     func releaseHostedClaude(_ s: SessionModel) {
@@ -133,6 +160,7 @@ extension AppModel {
         fileClaims.release(s.id)
         s.lastTool = nil
         s.toolsInFlight = 0
+        s.subagents.reset()
         setStatus(s, s.status.reduce(.processExited, now: Date()))
         setPendingPermission(s, nil)
         s.hostsClaude = false
@@ -160,6 +188,7 @@ extension AppModel {
     func claudeExited(_ id: UUID) {
         guard let s = session(id) else { return }
         s.shellExited = true
+        s.subagents.reset()
         setStatus(s, s.status.reduce(.processExited, now: Date()))
         releaseHostedClaude(s)
         if s.recordKind == .claude { setClaudeWasRunning(false, id: id) }
@@ -189,10 +218,13 @@ extension AppModel {
             // Ya no espera: el permiso se contestó (aquí o en la terminal) o se canceló.
             setPendingPermission(s, nil)
         }
+        // Con subagentes en marcha el fin del principal no avisa: se guarda para el último.
+        let holdFinish = NotificationRule.isFinish(old: old, new: new) && !s.subagents.mainFinished()
         notifier.notifyIfNeeded(
             session: s, old: old, new: new,
             appIsActive: NSApp.isActive,
-            isVisible: visibleIDs.contains(s.id)
+            isVisible: visibleIDs.contains(s.id),
+            holdFinish: holdFinish
         )
         updateDockBadge()
     }

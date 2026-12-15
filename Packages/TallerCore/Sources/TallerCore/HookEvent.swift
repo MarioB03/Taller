@@ -107,6 +107,10 @@ public enum HookEvent: Equatable, Sendable {
     /// Claude Code ha pasado el JSON a la statusline de Taller (`StatusLineRelay`): el % de
     /// contexto que enseña él, si lo trae. No cambia el estado de la sesión.
     case statusLine(usedPercentage: Double?)
+    /// Empieza o termina un subagente. No cambian el estado: solo retienen el aviso de fin
+    /// (`SubagentGate`).
+    case subagentStart
+    case subagentStop
 
     /// Devuelve `nil` si el evento es desconocido o el JSON está roto.
     public static func parse(event: String, payload: Data) -> HookEvent? {
@@ -127,6 +131,8 @@ public enum HookEvent: Equatable, Sendable {
             case "PostCompact": return .postCompact(manual: false)
             case "StopFailure": return .stopFailure(message: failureMessage(nil))
             case StatusLineRelay.event: return .statusLine(usedPercentage: nil)
+            case "SubagentStart": return .subagentStart
+            case "SubagentStop": return .subagentStop
             default: return nil
             }
         }
@@ -175,6 +181,10 @@ public enum HookEvent: Equatable, Sendable {
             return .stopFailure(message: failureMessage(json["error"] as? String))
         case StatusLineRelay.event:
             return .statusLine(usedPercentage: StatusLineRelay.usedPercentage(json))
+        case "SubagentStart":
+            return .subagentStart
+        case "SubagentStop":
+            return .subagentStop
         case "SessionEnd":
             // Claude Code ha terminado (p. ej. `/exit`) aunque la shell siga viva.
             // `/clear` también dispara SessionEnd, pero Claude Code sigue abierto.

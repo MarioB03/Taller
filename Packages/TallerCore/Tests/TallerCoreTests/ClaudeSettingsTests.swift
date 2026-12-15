@@ -13,7 +13,7 @@ import Testing
         let settings = ClaudeSettings.tallerHooks(hookPath: "/x/taller-hook")
         let hooks = settings["hooks"] as? [String: Any]
         #expect(Set(hooks?.keys.map { $0 } ?? []) == Set(ClaudeSettings.hookEvents))
-        #expect(ClaudeSettings.hookEvents.count == 10)
+        #expect(ClaudeSettings.hookEvents.count == 12)
     }
 
     @Test func matcherSoloEnPreYPostToolUse() {

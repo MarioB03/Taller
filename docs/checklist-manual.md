@@ -60,6 +60,7 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 
 - [ ] Cuando Claude Code pide permiso o termina, la sesión pasa a "Necesitan tu atención" con "· hace N min".
 - [ ] Con Taller en segundo plano llega la notificación; un clic en ella abre esa sesión.
+- [ ] Pedir a Claude Code dos o tres subagentes en segundo plano que acaben a destiempo: con Taller en segundo plano llega un solo "Ha terminado", cuando el principal recoge el último; ninguno por cada subagente.
 - [ ] ⌘⇧A salta a la siguiente sesión que espera y da la vuelta al final.
 - [ ] El icono del Dock muestra cuántas sesiones esperan y se vacía al atenderlas.
 - [ ] `/compact` en una sesión: la fila dice "Compactando" y, al acabar, vuelve a parada con el % de contexto ya bajado.

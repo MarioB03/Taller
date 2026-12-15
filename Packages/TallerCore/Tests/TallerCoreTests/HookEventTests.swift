@@ -28,6 +28,15 @@ import Testing
         #expect(HookEvent.activity(tool: "Grep", input: ["pattern": "x"]) == "Grep")
     }
 
+    @Test func parseSubagentStartYStop() {
+        let payload = data(#"{"agent_id":"a1","agent_type":"general-purpose"}"#)
+        #expect(HookEvent.parse(event: "SubagentStart", payload: payload) == .subagentStart)
+        #expect(HookEvent.parse(event: "SubagentStop", payload: payload) == .subagentStop)
+        // Un payload enorme cortado (JSON roto) se acepta igualmente.
+        #expect(HookEvent.parse(event: "SubagentStop", payload: data("{")) == .subagentStop)
+        #expect(SessionStatus.idle(since: .distantPast).reduce(.subagentStop, now: .now) == .idle(since: .distantPast))
+    }
+
     @Test func parseNotificationPermission() {
         let e = HookEvent.parse(event: "Notification", payload: data(#"{"message":"Claude needs your permission to use Bash"}"#))
         #expect(e == .permissionPrompt(message: "Claude needs your permission to use Bash"))
