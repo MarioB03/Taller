@@ -36,7 +36,8 @@ struct SessionRow: View {
     /// la mitad del hueco de 2 pt entre filas, para que quede en medio del hueco.
     private static let insertionOffset: CGFloat = 4
     /// Lado del icono de la sesión (logo de Claude o terminal), que también dice su estado.
-    private static let glyphSize: CGFloat = 16
+    /// Abarca las dos líneas de texto; sobresale 2 pt por cada lado de la columna del avatar.
+    private static let glyphSize: CGFloat = 22
     /// Margen derecho del contenido.
     private static let trailingPadding: CGFloat = 8
 
@@ -197,12 +198,13 @@ struct SessionRow: View {
 
     private func content(detail: String) -> some View {
         let isWaiting = if case .waiting = session.status { true } else { false }
-        return HStack(alignment: .top, spacing: 0) {
+        // Centrado en alto: el icono queda a media altura de las dos líneas.
+        return HStack(alignment: .center, spacing: 0) {
             // El icono ocupa la columna del avatar de la cabecera, centrado en ella; el texto
             // empieza donde el nombre del proyecto.
             SessionGlyph(status: session.status, kind: session.kind, folderMissing: session.folderMissing,
                          size: Self.glyphSize)
-                .frame(width: ProjectHeader.avatarSize, height: 16)
+                .frame(width: ProjectHeader.avatarSize, height: Self.glyphSize)
                 .padding(.leading, ProjectHeader.avatarLeading)
                 .padding(.trailing, ProjectHeader.nameLeading - ProjectHeader.avatarLeading - ProjectHeader.avatarSize)
             VStack(alignment: .leading, spacing: 2) {
@@ -343,10 +345,10 @@ struct SessionRow: View {
 }
 
 /// Icono de la fila (spec §5), que dice a la vez qué es la sesión y cómo está. Con Claude Code
-/// abierto (también uno lanzado a mano en una terminal), el logo de Claude: con el anillo que gira
-/// alrededor mientras trabaja y el punto amarillo en la esquina mientras espera tu respuesta (el
-/// amarillo solo significa eso). Sin abrir o con Claude cerrado, el logo en gris. Una terminal,
-/// su símbolo.
+/// abierto (también uno lanzado a mano en una terminal), el logo de Claude, quieto, con el punto
+/// amarillo en la esquina mientras espera tu respuesta (el amarillo solo significa eso; que
+/// trabaja lo dice la segunda línea). Sin abrir o con Claude cerrado, el logo en gris. Una
+/// terminal, su símbolo.
 private struct SessionGlyph: View {
     let status: SessionStatus
     let kind: SessionKind
@@ -354,26 +356,23 @@ private struct SessionGlyph: View {
     let size: CGFloat
 
     /// Qué se dibuja, sin los datos que lleva cada estado: el cambio de uno a otro es lo que se anima.
-    private enum Phase: Equatable { case terminal, working, waiting, idle, off }
+    private enum Phase: Equatable { case terminal, waiting, open, off }
 
     private var phase: Phase {
         if kind == .terminal { return .terminal }
         guard !folderMissing, HostedClaude.showsClaudeIcon(kind: kind, status: status) else { return .off }
-        switch status {
-        case .working: return .working
-        case .waiting: return .waiting
-        default: return .idle
-        }
+        if case .waiting = status { return .waiting }
+        return .open
     }
 
-    /// Lo que aparece o desaparece (anillo, punto) crece desde pequeño.
+    /// El punto aparece creciendo desde pequeño.
     private static let pop = AnyTransition.scale(scale: 0.4).combined(with: .opacity)
 
     var body: some View {
         ZStack {
             if phase == .terminal {
                 Image(systemName: "terminal")
-                    .font(.system(size: size - 3))
+                    .font(.system(size: size * 0.7))
                     .foregroundStyle(Theme.mutedText)
             } else {
                 Image("ClaudeIcon")
@@ -382,11 +381,6 @@ private struct SessionGlyph: View {
                     .frame(width: size, height: size)
                     .saturation(phase == .off ? 0 : 1)
                     .opacity(phase == .off ? 0.4 : 1)
-            }
-            if phase == .working {
-                // Por fuera del logo: el anillo pinta en `size - 2`, así que deja 2 pt de aire.
-                WorkingRing(size: size + 8)
-                    .transition(Self.pop)
             }
         }
         .overlay(alignment: .topTrailing) {
@@ -402,9 +396,8 @@ private struct SessionGlyph: View {
     }
 }
 
-/// Punto naranja de "espera": respira (crece y se aclara despacio) para llamar la atención sin
-/// distraer. Como el anillo de trabajando, a pocos fotogramas y quieto con *Reducir movimiento*
-/// o con la ventana oculta.
+/// Punto amarillo de "espera": respira (crece y se aclara despacio) para llamar la atención sin
+/// distraer. A pocos fotogramas y quieto con *Reducir movimiento* o con la ventana oculta.
 private struct WaitingDot: View {
     let size: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -435,34 +428,6 @@ private struct WaitingDot: View {
                     .frame(width: size, height: size)
                     .scaleEffect(1 + phase * 0.9)
             }
-    }
-}
-
-/// Anillo de "trabajando": da una vuelta por segundo (a ~10 fotogramas por segundo, que basta y cuesta poco); quieto con *Reducir movimiento*. El
-/// ángulo sale de la hora, así que no depende de animaciones que la barra pueda interrumpir.
-private struct WorkingRing: View {
-    let size: CGFloat
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.windowIsOnScreen) private var windowIsOnScreen
-
-    var body: some View {
-        // Con la ventana minimizada o tapada no gira: 10 pintados por segundo que nadie ve.
-        if reduceMotion || !windowIsOnScreen {
-            ring(angle: .zero)
-        } else {
-            TimelineView(.animation(minimumInterval: 1.0 / 10)) { context in
-                let seconds = context.date.timeIntervalSinceReferenceDate
-                ring(angle: .degrees(seconds.truncatingRemainder(dividingBy: 1) * 360))
-            }
-        }
-    }
-
-    private func ring(angle: Angle) -> some View {
-        Circle()
-            .trim(from: 0, to: 0.7)
-            .stroke(Theme.accent, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
-            .frame(width: size - 2, height: size - 2)
-            .rotationEffect(angle)
     }
 }
 
