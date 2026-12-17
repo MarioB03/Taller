@@ -59,6 +59,7 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 - [ ] `(cd sub && ls)` en una terminal: la fila no cambia. Escribir `zsh`, hacer `cd` y `exit`: la fila vuelve a la carpeta de la shell de fuera.
 - [ ] Con zoxide (`--cmd cd`) u otra función `cd`, la ruta de la barra sigue entrando en la carpeta elegida.
 - [ ] Sesión de Claude Code: tras salir de Claude y hacer `cd` en su shell, la fila no cambia. Terminal con un `claude` escrito a mano dentro: tampoco mientras Claude está abierto.
+- [ ] Icono de Claude en la barra lateral: una sesión de Claude Code lleva el logo de Claude (cuadrado terracota con el asterisco blanco) delante del título mientras Claude está abierto, y el indicador de estado sigue a su izquierda. Al salir de Claude (`/exit`) desaparece; al volver a abrirlo, vuelve. En una terminal sale al escribir `claude` a mano y se va al salir de él. Nítido en pantalla Retina y en modo claro y oscuro.
 - [ ] `ssh` a otra máquina desde una terminal y `cd` allí: la fila no cambia.
 - [ ] Dos terminales en la misma carpeta (`X` y `X · 2`): al hacer `cd` en una, la otra pasa a llamarse `X`.
 - [ ] Sesión de terminal: a la derecha de la barra de arriba sale la ruta de su carpeta. «Entrar en…» y los trozos escriben `cd '<carpeta>'` + ↵ en la terminal; la ruta y la fila de la barra lateral se ponen al día. Con algo escrito a medias, se borra antes. «Otra carpeta…» abre el Finder en su carpeta y hace el `cd` a la elegida.

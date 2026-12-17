@@ -191,6 +191,18 @@ import Testing
         #expect(HostedClaude.effectiveKind(.claude, hosting: false) == .claude)
     }
 
+    @Test func llevaElIconoDeClaudeSoloConClaudeAbierto() {
+        let now = Date()
+        for status: SessionStatus in [.idle(since: now), .working(since: now, activity: "Pensando"),
+                                      .waiting(message: "Permiso")] {
+            #expect(HostedClaude.showsClaudeIcon(kind: .claude, status: status))
+            // Una terminal con Claude dentro tiene tipo efectivo `.claude`; sin él, nunca.
+            #expect(!HostedClaude.showsClaudeIcon(kind: .terminal, status: status))
+        }
+        #expect(!HostedClaude.showsClaudeIcon(kind: .claude, status: .notStarted))
+        #expect(!HostedClaude.showsClaudeIcon(kind: .claude, status: .claudeExited))
+    }
+
     // MARK: Carpeta de la shell (OSC 7)
 
     @Test func zshrcAvisaDeLaCarpeta() throws {

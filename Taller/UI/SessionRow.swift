@@ -39,6 +39,8 @@ struct SessionRow: View {
     private static let indicatorSize: CGFloat = 12
     /// Margen derecho del contenido.
     private static let trailingPadding: CGFloat = 8
+    /// Lado del icono de Claude delante del título: el de las mayúsculas de 13 pt.
+    private static let claudeIconSize: CGFloat = 12
 
     private var model: AppModel { actions.model }
 
@@ -246,6 +248,17 @@ struct SessionRow: View {
 
     private var titleLine: some View {
         HStack(spacing: 6) {
+            // Con Claude Code abierto, también el lanzado a mano en una terminal: su icono delante
+            // del título. Acompaña al indicador de estado, que sigue diciendo qué hace.
+            if showsClaudeIcon {
+                Image("ClaudeIcon")
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: Self.claudeIconSize, height: Self.claudeIconSize)
+                    .help("Claude Code abierto")
+                    .accessibilityHidden(true)
+                    .transition(.scale(scale: 0.4).combined(with: .opacity))
+            }
             Text(title)
                 .font(Theme.chrome(13, isSelected ? .semibold : .regular))
                 .foregroundStyle(isSelected ? Theme.text : Theme.branchText)
@@ -263,6 +276,11 @@ struct SessionRow: View {
                     .opacity(hovering ? 1 : 0)
             }
         }
+        .motion(Theme.Motion.pop, value: showsClaudeIcon)
+    }
+
+    private var showsClaudeIcon: Bool {
+        !session.folderMissing && HostedClaude.showsClaudeIcon(kind: session.kind, status: session.status)
     }
 
     /// Otras sesiones han editado ficheros que esta también tiene (`FileClaims`).

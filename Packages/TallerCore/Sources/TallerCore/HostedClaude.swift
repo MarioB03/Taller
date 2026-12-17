@@ -21,4 +21,15 @@ public enum HostedClaude {
     public static func effectiveKind(_ kind: SessionKind, hosting: Bool) -> SessionKind {
         kind == .terminal && hosting ? .claude : kind
     }
+
+    /// Si la fila de la barra lleva el icono de Claude: con Claude Code abierto, sea una sesión de
+    /// Claude Code o una terminal con uno a mano (`kind` es el tipo efectivo). Sin abrir aún o ya
+    /// cerrado no lo lleva.
+    public static func showsClaudeIcon(kind: SessionKind, status: SessionStatus) -> Bool {
+        guard kind == .claude else { return false }
+        switch status {
+        case .idle, .working, .waiting: return true
+        case .notStarted, .claudeExited: return false
+        }
+    }
 }
