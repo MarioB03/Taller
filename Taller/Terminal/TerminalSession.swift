@@ -18,6 +18,14 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
     var onKeypress: ((_ dismissesDialog: Bool) -> Void)? {
         didSet { terminalView.onKeypress = onKeypress }
     }
+    /// Se dispara cuando la shell avisa de otra carpeta (OSC 7; zsh lo hace tras cada `cd` con la
+    /// integración de Taller).
+    var onDirectoryChange: ((TerminalLink.ShellDirectory) -> Void)?
+
+    /// Carpeta de la que cuelgan las rutas relativas de la salida si la shell no dijo otra.
+    func setSessionDirectory(_ path: String) {
+        terminalView.sessionDirectory = path
+    }
 
     private let terminalView: TallerTerminalView
     private var started = false
@@ -240,6 +248,7 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
     /// La shell dice en qué carpeta está (OSC 7): las rutas relativas de su salida cuelgan de ahí.
     func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {
         terminalView.shellDirectoryReported(directory)
+        onDirectoryChange?(TerminalLink.shellDirectory(reported: directory, hostName: TallerTerminalView.hostName))
     }
 
     func processTerminated(source: TerminalView, exitCode: Int32?) {
@@ -445,7 +454,7 @@ final class TallerTerminalView: LocalProcessTerminalView {
     /// salvo que el usuario lo configure; fish y algunos prompts sí.
     private var shellDirectory: TerminalLink.ShellDirectory = .unknown
 
-    private static var hostName: String {
+    static var hostName: String {
         var buffer = [CChar](repeating: 0, count: Int(MAXHOSTNAMELEN) + 1)
         return gethostname(&buffer, buffer.count - 1) == 0 ? String(cString: buffer) : ""
     }

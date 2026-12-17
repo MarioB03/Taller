@@ -492,7 +492,7 @@ final class AppModel {
     }
 
     /// Recalcula `· N` en los nombres tras crear, cerrar o mover sesiones.
-    private func refreshNames() {
+    func refreshNames() {
         let names = ProjectFolders.displayNames(registry.records)
         for s in sessions {
             if let name = names[s.id], s.displayName != name { s.displayName = name }
@@ -603,6 +603,7 @@ final class AppModel {
         fileClaims.release(id)
         s.terminal?.onProcessExit = nil
         s.terminal?.onKeypress = nil
+        s.terminal?.onDirectoryChange = nil
         s.terminal?.terminate()
         s.auxTerminal?.onProcessExit = nil
         s.auxTerminal?.terminate()
@@ -760,6 +761,9 @@ final class AppModel {
         }
         terminal.onProcessExit = { [weak self] in
             self?.claudeExited(id)
+        }
+        terminal.onDirectoryChange = { [weak self] directory in
+            self?.terminalDirectoryChanged(directory, for: id)
         }
         s.terminal = terminal
         // A propósito sin `setStatus`: es un reinicio por lanzamiento, no un evento, y no avisa.

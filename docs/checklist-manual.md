@@ -54,6 +54,12 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 - [ ] Cerrar Taller, borrar la carpeta actual y reabrir: aparece la primera carpeta de más arriba que exista. Igual al volver a Taller tras borrarla con la app abierta.
 - [ ] Primera vez tras actualizar con una "Carpeta de proyectos" antigua personalizada: la ruta empieza en ella.
 - [ ] Ruta en tema claro: la cápsula, los trozos y el botón se leen bien.
+- [ ] Sesión de terminal abierta en `~/Desarrollo`, `cd Taller`: la fila pasa al proyecto Taller y se llama Taller; `cd ..` la devuelve. Con un nombre propio, el nombre no cambia (el grupo sí).
+- [ ] Sesión de terminal tras un `cd`: cerrar y reabrir Taller la arranca en la última carpeta.
+- [ ] Sesión de Claude Code: tras salir de Claude y hacer `cd` en su shell, la fila no cambia. Terminal con un `claude` escrito a mano dentro: tampoco mientras Claude está abierto.
+- [ ] `ssh` a otra máquina desde una terminal y `cd` allí: la fila no cambia.
+- [ ] Dos terminales en la misma carpeta (`X` y `X · 2`): al hacer `cd` en una, la otra pasa a llamarse `X`.
+- [ ] Un `zsh -i -c 'pwd' > f` en una terminal de Taller: `f` no lleva caracteres raros (el aviso de carpeta solo sale a una terminal).
 - [ ] Con la sección de proyectos plegada o desplegada, ⌘1…⌘9, ⌘K, ⌘N y arrastrar filas de sesiones funcionan como antes.
 - [ ] ⌘N sobre una carpeta que ya tiene sesión: abre otra y la barra lateral muestra `Nombre · 2`.
 - [ ] ⌘1…⌘9 cambian de sesión; el número sale solo al pasar el ratón por la fila.

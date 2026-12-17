@@ -39,6 +39,26 @@ extension AppModel {
         if s.auxFocused != value { s.auxFocused = value }
     }
 
+    // MARK: Carpeta de la terminal
+
+    /// La shell de la sesión avisa de otra carpeta (tras un `cd`). Una sesión de terminal sin
+    /// Claude dentro la sigue: se guarda como su carpeta (al reabrir arranca ahí), cambia el
+    /// nombre y `refreshGit` recalcula su proyecto, que la recoloca en la barra. Las de Claude
+    /// Code se quedan donde se abrieron.
+    func terminalDirectoryChanged(_ reported: TerminalLink.ShellDirectory, for id: UUID) {
+        guard let s = session(id), s.recordKind == .terminal, !s.hostsClaude,
+              let record = registry.records.first(where: { $0.id == id }),
+              let path = TerminalDirectory.followedPath(current: record.path, reported: reported) else { return }
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue else { return }
+        registry.update(id: id) { $0.path = path }
+        if let updated = registry.records.first(where: { $0.id == id }) { s.record = updated }
+        s.terminal?.setSessionDirectory(path)
+        refreshNames()
+        save()
+        refreshGit(id)
+    }
+
     // MARK: Prompts rápidos
 
     /// Escribe el prompt en Claude Code y pulsa ↵. Solo con Claude Code abierto en la terminal.
