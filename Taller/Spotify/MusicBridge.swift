@@ -36,24 +36,72 @@ final class MusicBridge: @unchecked Sendable {
 
     // MARK: Permiso
 
-    /// Estado del permiso de Automatización. Con `ask` y sin decidir, macOS muestra su aviso
-    /// (bloquea la cola hasta que el usuario responde).
-    func availability(ask: Bool) async -> PlayerAvailability {
+    /// Cuánto se espera a que macOS conteste por el permiso antes de usar lo recordado.
+    private static let permissionTimeout: DispatchTimeInterval = .seconds(3)
+    /// Hay una pregunta de permiso sin contestar; mientras siga así no se lanza otra (cada una
+    /// colgada se queda con un hilo). Solo se toca bajo `probeLock`.
+    private var probeInFlight = false
+    private let probeLock = NSLock()
+
+    /// Estado del permiso de Automatización, sin mostrar nunca el aviso de macOS.
+    ///
+    /// La pregunta va en un hilo propio con tiempo límite: hay apps (Spotify 1.3.13) que la dejan
+    /// colgada para siempre y bloquearía la cola. Sin respuesta se usa lo último que enseñó un script.
+    func availability() async -> PlayerAvailability {
         await run {
             guard self.isRunning else { return .notRunning }
-            let target = NSAppleEventDescriptor(bundleIdentifier: self.service.bundleID)
-            guard let desc = target.aeDesc else { return .notConnected }
-            let status = AEDeterminePermissionToAutomateTarget(desc, typeWildCard, typeWildCard, ask)
-            switch status {
-            case noErr: return .connected
-            case OSStatus(errAEEventWouldRequireUserConsent): return .notConnected
-            case OSStatus(errAEEventNotPermitted): return .denied
-            case OSStatus(procNotFound): return .notRunning
-            default:
+            let check = self.determinePermission()
+            if case .status(let status) = check, ![0, -1743, -1744, -600].contains(status) {
                 AppLog.error("Permiso de Automatización: estado \(status)", category: "Música")
-                return .notConnected
             }
+            return AutomationAccess.availability(check, remembered: self.remembered)
         }
+    }
+
+    /// Botón "Conectar": envía la consulta de verdad, que es la que hace salir el aviso de macOS
+    /// si el permiso está sin decidir (bloquea la cola hasta que el usuario responde). El
+    /// resultado queda recordado.
+    func connect() async {
+        await run { _ = self.execute(self.scripts.snapshot) }
+    }
+
+    /// Solo desde `queue`.
+    private func determinePermission() -> AutomationCheck {
+        probeLock.lock()
+        if probeInFlight {
+            probeLock.unlock()
+            return .timedOut
+        }
+        probeInFlight = true
+        probeLock.unlock()
+
+        let target = NSAppleEventDescriptor(bundleIdentifier: service.bundleID)
+        let result = ProbeResult()
+        let done = DispatchSemaphore(value: 0)
+        Thread.detachNewThread { [self] in
+            let status = target.aeDesc.map {
+                AEDeterminePermissionToAutomateTarget($0, typeWildCard, typeWildCard, false)
+            } ?? OSStatus(errAEEventWouldRequireUserConsent)
+            result.status = status
+            probeLock.lock()
+            probeInFlight = false
+            probeLock.unlock()
+            done.signal()
+        }
+        guard done.wait(timeout: .now() + Self.permissionTimeout) == .success else {
+            return .timedOut
+        }
+        return .status(result.status)
+    }
+
+    /// Lo último que enseñó un script sobre el permiso.
+    private var remembered: AutomationMemory? {
+        UserDefaults.standard.string(forKey: service.automationMemoryKey).flatMap(AutomationMemory.init(rawValue:))
+    }
+
+    private func remember(scriptError: Int?) {
+        guard let memory = AutomationAccess.memory(afterScriptError: scriptError) else { return }
+        UserDefaults.standard.set(memory.rawValue, forKey: service.automationMemoryKey)
     }
 
     // MARK: Consultas
@@ -127,11 +175,17 @@ final class MusicBridge: @unchecked Sendable {
         }
         var error: NSDictionary?
         let result = script.executeAndReturnError(&error)
+        remember(scriptError: error.map { $0[NSAppleScript.errorNumber] as? Int ?? 0 })
         if let error {
             AppLog.error("Script de \(service.displayName): \(Self.describe(error))", category: "Música")
             return nil
         }
         return result
+    }
+
+    /// Lo escribe el hilo de la pregunta antes de `signal()`; se lee después de `wait()`.
+    private final class ProbeResult: @unchecked Sendable {
+        var status: OSStatus = 0
     }
 
     private static func describe(_ error: NSDictionary?) -> String {
