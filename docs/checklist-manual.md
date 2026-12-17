@@ -55,7 +55,9 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 - [ ] Primera vez tras actualizar con una "Carpeta de proyectos" antigua personalizada: la ruta empieza en ella.
 - [ ] Ruta en tema claro: la cápsula, los trozos y el botón se leen bien.
 - [ ] Sesión de terminal abierta en `~/Desarrollo`, `cd Taller`: la fila pasa al proyecto Taller y se llama Taller; `cd ..` la devuelve. Con un nombre propio, el nombre no cambia (el grupo sí).
-- [ ] Sesión de terminal tras un `cd`: cerrar y reabrir Taller la arranca en la última carpeta.
+- [ ] Sesión de terminal tras un `cd`: cerrar y reabrir Taller la arranca en la última carpeta. Si esa carpeta se ha borrado (`cd $(mktemp -d)` y borrarla), arranca en la primera madre que exista.
+- [ ] `(cd sub && ls)` en una terminal: la fila no cambia. Escribir `zsh`, hacer `cd` y `exit`: la fila vuelve a la carpeta de la shell de fuera.
+- [ ] Con zoxide (`--cmd cd`) u otra función `cd`, la ruta de la barra sigue entrando en la carpeta elegida.
 - [ ] Sesión de Claude Code: tras salir de Claude y hacer `cd` en su shell, la fila no cambia. Terminal con un `claude` escrito a mano dentro: tampoco mientras Claude está abierto.
 - [ ] `ssh` a otra máquina desde una terminal y `cd` allí: la fila no cambia.
 - [ ] Dos terminales en la misma carpeta (`X` y `X · 2`): al hacer `cd` en una, la otra pasa a llamarse `X`.

@@ -55,7 +55,13 @@ extension AppModel {
         if let updated = registry.records.first(where: { $0.id == id }) { s.record = updated }
         s.terminal?.setSessionDirectory(path)
         refreshNames()
+        // El registro no se observa: sin esto la fila podría seguir con el nombre anterior si la
+        // clave de proyecto no cambia (subcarpeta del mismo repo).
+        registryRevision &+= 1
         save()
+        // Que esta comprobación de git busque también el proyecto de Xcode de la carpeta nueva
+        // (si no, «Abrir en Xcode» abriría el de la anterior hasta la siguiente búsqueda).
+        s.gitChecks = 0
         refreshGit(id)
     }
 

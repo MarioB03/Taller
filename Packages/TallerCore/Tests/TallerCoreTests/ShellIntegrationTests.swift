@@ -195,7 +195,12 @@ import Testing
 
     @Test func zshrcAvisaDeLaCarpeta() throws {
         let files = ShellIntegration.files()
-        #expect(try #require(files[".zshrc"]).contains("add-zsh-hook chpwd __taller_osc7"))
+        // Antes de cada prompt, no en `chpwd`: un `(cd sub && make)` dispara `chpwd` en el
+        // subshell sin que la shell se mueva; `precmd` solo corre en la shell que muestra el prompt
+        // (y vuelve a avisar al salir de una zsh anidada).
+        let zshrc = try #require(files[".zshrc"])
+        #expect(zshrc.contains("add-zsh-hook precmd __taller_osc7"))
+        #expect(!zshrc.contains("chpwd"))
         #expect(try #require(files[".zshenv"]).contains("__taller_osc7") == false)
     }
 
@@ -212,10 +217,12 @@ import Testing
         let script = ShellIntegration.directoryReporter
             .filter { !$0.contains("[[ -t 1 ]]") }
             .joined(separator: "\n")
-            + "\ncd " + ShellQuote.quote(folder.path) + "\n"
+            + "\ncd " + ShellQuote.quote(folder.path) + "\n__taller_osc7\n"
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/zsh")
         process.arguments = ["-f", "-c", script]
+        // Como en una terminal de verdad: con locale UTF-8, los caracteres multibyte van byte a byte.
+        process.environment = ["LANG": "en_US.UTF-8", "PATH": "/usr/bin:/bin"]
         let pipe = Pipe()
         process.standardOutput = pipe
         try process.run()

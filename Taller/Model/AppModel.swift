@@ -85,9 +85,9 @@ final class AppModel {
     /// arrancar (como mucho `projectKeyLimit`). La barra espera a ella para no recolocar nada.
     private(set) var projectKeysPending = false
 
-    /// Sube al cambiar `projectKey` en el registro (que no se observa), para que la interfaz que
-    /// lo lee se vuelva a pintar.
-    private var registryRevision = 0
+    /// Sube al cambiar `projectKey` o la ruta en el registro (que no se observa), para que la
+    /// interfaz que lo lee se vuelva a pintar.
+    var registryRevision = 0
 
     /// Proyectos de la barra (spec §2): fijados primero y luego el resto, cada uno con todas sus
     /// sesiones (plegadas y en espera incluidas). Sin las que aún esperan su clave.
@@ -730,7 +730,20 @@ final class AppModel {
     /// lanza nada ni toca el registro: marca `folderMissing` y la interfaz lo explica.
     func launchIfNeeded(_ id: UUID) {
         guard let s = session(id), s.terminal == nil,
-              let record = registry.records.first(where: { $0.id == id }) else { return }
+              var record = registry.records.first(where: { $0.id == id }) else { return }
+        // Una terminal que siguió un `cd` a algo que ya no existe arranca en la primera madre que sí.
+        let launchPath = TerminalDirectory.launchPath(stored: record.path, kind: record.kind) { path in
+            var isDirectory: ObjCBool = false
+            return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
+        }
+        if launchPath != record.path {
+            registry.update(id: id) { $0.path = launchPath }
+            record.path = launchPath
+            s.record = record
+            refreshNames()
+            registryRevision &+= 1
+            save()
+        }
         var isDirectory: ObjCBool = false
         let exists = FileManager.default.fileExists(atPath: record.path, isDirectory: &isDirectory)
         s.folderMissing = !(exists && isDirectory.boolValue)

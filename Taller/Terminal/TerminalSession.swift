@@ -450,8 +450,8 @@ final class TallerTerminalView: LocalProcessTerminalView {
     /// salen por la terminal. SwiftTerm, sin esto, las busca en la carpeta de trabajo de la app.
     var sessionDirectory: String?
 
-    /// Lo último que dijo la shell de su carpeta (OSC 7). zsh no lo dice con `TERM_PROGRAM=Taller`
-    /// salvo que el usuario lo configure; fish y algunos prompts sí.
+    /// Lo último que dijo la shell de su carpeta (OSC 7). zsh lo dice antes de cada prompt con la
+    /// integración de Taller (`ShellIntegration.directoryReporter`); fish y algunos prompts también.
     private var shellDirectory: TerminalLink.ShellDirectory = .unknown
 
     static var hostName: String {
