@@ -19,6 +19,9 @@ final class ProjectsTreeModel {
     private(set) var keys: [String: String] = [:]
     /// Sesiones abiertas por carpeta (clave → cuántas).
     private(set) var openCounts: [String: Int] = [:]
+    /// Carpetas de la madre de cada trozo de la ruta (ruta de la madre → sus carpetas): lo que
+    /// enseña el menú de ese trozo. Se lee al cambiar de carpeta, antes de que se pida.
+    private(set) var siblings: [String: [ProjectFolder]] = [:]
 
     /// Cambia con la raíz: lo que llegue de una lectura de la raíz anterior se descarta.
     @ObservationIgnored private var generation = 0
@@ -36,7 +39,7 @@ final class ProjectsTreeModel {
         openCounts[keys[folder.path] ?? folder.path] ?? 0
     }
 
-    /// Muestra `root`. Si es otra que la de antes (cambio en Ajustes) empieza de cero; si es la
+    /// Muestra `root`. Si es otra que la de antes (se movió con la ruta) empieza de cero; si es la
     /// misma (la sección se reabre) conserva lo desplegado y lo vuelve a listar.
     func show(root: URL) {
         if root != self.root {
@@ -48,8 +51,28 @@ final class ProjectsTreeModel {
             expanded = []
             branches = [:]
             keys = [:]
+            siblings = [:]
         }
         refresh()
+        loadSiblings()
+    }
+
+    /// Lista la madre de cada trozo de la ruta que abre menú (todos menos el primero). Solo los
+    /// nombres: no se mira dentro de cada carpeta (ni `.git` ni rama), para que listar `~` no
+    /// haga que macOS pida permiso para Escritorio, Documentos o Descargas.
+    private func loadSiblings() {
+        guard let root else { return }
+        let parents = BrowseLocation.crumbs(for: root.path, home: NSHomeDirectory())
+            .filter { !$0.isRoot }
+            .map { ($0.path as NSString).deletingLastPathComponent }
+        let generation = generation
+        Task {
+            let levels = await Task.detached(priority: .utility) {
+                parents.map { ($0, ProjectFolders.list(in: URL(fileURLWithPath: $0, isDirectory: true), detectRepos: false)) }
+            }.value
+            guard generation == self.generation else { return }
+            for (path, folders) in levels { siblings[path] = folders }
+        }
     }
 
     /// Vuelve a listar lo que se ve: las carpetas cambian en el disco sin avisar.
@@ -108,8 +131,9 @@ final class ProjectsTreeModel {
     }
 }
 
-/// Sección de proyectos de la barra lateral, debajo de las sesiones: el árbol de carpetas de la
-/// raíz elegida en Ajustes, el mismo que ⌘N. Plegada por defecto; plegada no lee nada del disco.
+/// Sección de proyectos de la barra lateral, debajo de las sesiones: la ruta de la carpeta actual
+/// (`PathBar`, para moverse por el disco) y el árbol de sus carpetas, el mismo que ⌘N. Plegada
+/// por defecto; plegada no lee nada del disco.
 ///
 /// Un clic despliega o pliega una carpeta. Abrir una sesión pide un gesto que no se hace sin
 /// querer: doble clic sobre un repo, el botón + que sale al pasar el ratón o el menú contextual.
@@ -119,13 +143,15 @@ struct ProjectsSection: View {
     let actions: AppActions
 
     @AppStorage(SidebarProjects.expandedKey) private var isOpen = false
-    @AppStorage(ProjectFolders.rootKey) private var storedRoot = ""
+    @AppStorage(BrowseLocation.key) private var storedFolder = ""
     @State private var tree = ProjectsTreeModel()
     @State private var headerHovering = false
 
-    private var root: URL { ProjectFolders.root(stored: storedRoot) }
+    /// Carpeta actual ya comprobada en el disco (`BrowseLocation.current`): se recalcula cuando
+    /// cambia la guardada y al volver a Taller, no en cada repintado.
+    @State private var root = BrowseLocation.current()
 
-    /// Qué hay que cargar: cambia al abrir o plegar la sección y al elegir otra raíz en Ajustes.
+    /// Qué hay que cargar: cambia al abrir o plegar la sección y al moverse con la ruta.
     private struct LoadTrigger: Equatable {
         var isOpen: Bool
         var root: URL
@@ -144,14 +170,25 @@ struct ProjectsSection: View {
             }
         }
         .task(id: LoadTrigger(isOpen: isOpen, root: root)) {
+            // Si la guardada ya no existe (o es la primera vez), se apunta la que se enseña.
+            if storedFolder != root.path { BrowseLocation.save(root) }
             if isOpen { tree.show(root: root) }
+        }
+        .onChange(of: storedFolder) { _, _ in
+            let current = BrowseLocation.current()
+            if current != root { root = current }
         }
         .onChange(of: sessionPaths, initial: true) { _, paths in
             tree.updateOpenCounts(sessionPaths: paths)
         }
         // Al volver a Taller (tras clonar o mover algo fuera) se pone al día lo que se ve.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            if isOpen { tree.refresh() }
+            let current = BrowseLocation.current()
+            if current != root {
+                root = current
+            } else if isOpen {
+                tree.refresh()
+            }
         }
     }
 
@@ -187,18 +224,27 @@ struct ProjectsSection: View {
     @ViewBuilder
     private var content: some View {
         let rows = tree.rows
+        PathBar(
+            folder: root,
+            subfolders: tree.roots,
+            siblings: tree.siblings,
+            branches: tree.branches,
+            recents: model.recentPaths,
+            onGo: go,
+            onOther: chooseOtherFolder
+        )
         if !tree.loaded {
             ProgressView()
                 .controlSize(.small)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
         } else if rows.isEmpty {
-            Text("Sin carpetas")
+            Text("Esta carpeta no tiene subcarpetas")
                 .font(Theme.chrome(12))
                 .foregroundStyle(Theme.tertiaryText)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
-                .help("\(root.path) no existe o no tiene subcarpetas. Se elige en Ajustes › Carpeta de proyectos.")
+                .help(root.path)
         } else {
             ForEach(rows, id: \.folder.path) { row in
                 ProjectTreeRow(
@@ -216,6 +262,24 @@ struct ProjectsSection: View {
     }
 
     // MARK: Acciones
+
+    /// Se mueve a `url`: se guarda y `storedFolder` hace el resto.
+    private func go(_ url: URL) {
+        BrowseLocation.save(url)
+    }
+
+    /// «Otra carpeta…» de la ruta: elige una carpeta en el Finder y se mueve a ella (no abre sesión).
+    private func chooseOtherFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Ir"
+        panel.message = "Elige la carpeta a la que ir"
+        panel.directoryURL = root
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        go(url)
+    }
 
     private func click(_ row: FolderTreeRow) {
         switch SidebarProjects.click(on: row, openSessions: tree.openCount(row.folder)) {

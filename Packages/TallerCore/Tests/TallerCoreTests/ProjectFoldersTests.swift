@@ -24,6 +24,19 @@ struct ProjectFoldersTests {
         #expect(list[0].path == root.appendingPathComponent("A").path)
     }
 
+    /// Para los menús de la ruta: no se mira dentro de cada carpeta (Escritorio, Documentos…
+    /// están protegidos y mirar su `.git` hace que macOS pida permiso).
+    @Test func listaSinMirarDentroNoDetectaRepos() throws {
+        let root = try makeDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        for d in ["A", "b/.git", ".oculta"] {
+            try FileManager.default.createDirectory(at: root.appendingPathComponent(d), withIntermediateDirectories: true)
+        }
+        let list = ProjectFolders.list(in: root, detectRepos: false)
+        #expect(list.map(\.name) == ["A", "b"])
+        #expect(list.map(\.isGitRepo) == [false, false])
+    }
+
     @Test func ramaDesdeGitHEADSinLanzarGit() throws {
         let root = try makeDir()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -71,17 +84,6 @@ struct ProjectFoldersTests {
         #expect(ProjectFolders.root(stored: "/").path == "/")
     }
 
-    @Test func raizLeidaDeUserDefaults() throws {
-        let suite = "ProjectFoldersTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        #expect(ProjectFolders.root(defaults: defaults) == ProjectFolders.defaultRoot)
-        defaults.set("~/code/", forKey: ProjectFolders.rootKey)
-        #expect(ProjectFolders.root(defaults: defaults).path == NSHomeDirectory() + "/code")
-        defaults.set("", forKey: ProjectFolders.rootKey)
-        #expect(ProjectFolders.root(defaults: defaults) == ProjectFolders.defaultRoot)
-    }
-
     @Test func raizQueNoExisteOEsUnFicheroNoListaNada() throws {
         let dir = try makeDir()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -106,12 +108,6 @@ struct ProjectFoldersTests {
             #expect(listed.map(\.name) == ["App"])
             #expect(listed.map { ProjectFolders.folderKey($0.path) } == [recentKey])
         }
-    }
-
-    @Test func esLaRaizPorDefectoAunqueSeEscribaDeOtraForma() {
-        #expect(ProjectFolders.isDefaultRoot(ProjectFolders.root(stored: nil)))
-        #expect(ProjectFolders.isDefaultRoot(ProjectFolders.root(stored: "~/Desarrollo/")))
-        #expect(!ProjectFolders.isDefaultRoot(ProjectFolders.root(stored: "~/code")))
     }
 
     @Test func rutaParaMostrarAbreviaLaCarpetaDeUsuario() {

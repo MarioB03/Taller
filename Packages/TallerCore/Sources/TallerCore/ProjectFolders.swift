@@ -23,11 +23,11 @@ public enum ProjectFolders {
         URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Desarrollo", isDirectory: true)
     }
 
-    /// Clave de UserDefaults con la carpeta raíz elegida (Ajustes › Carpeta de proyectos). Sin
-    /// valor o vacía, `defaultRoot`.
+    /// Clave de UserDefaults de la antigua carpeta raíz (Ajustes › Carpeta de proyectos, ya
+    /// retirada). Solo la lee `BrowseLocation` para estrenar la carpeta actual la primera vez.
     public static let rootKey = "projectsRoot"
 
-    /// Carpeta cuyas subcarpetas ofrece ⌘N, a partir del valor guardado: sin espacios alrededor,
+    /// La antigua carpeta raíz a partir del valor guardado: sin espacios alrededor,
     /// con `~` expandida, sin `.` ni `..` y sin barra final. Si falta, está vacío o no es una ruta
     /// absoluta (un valor escrito a mano con `defaults write`), `defaultRoot`. No comprueba que
     /// exista ni resuelve symlinks: `list(in:)` da vacío si no se puede leer y `folderKey` ya
@@ -38,24 +38,16 @@ public enum ProjectFolders {
         return URL(fileURLWithPath: SessionRegistry.normalize(trimmed), isDirectory: true)
     }
 
-    /// La raíz configurada en `defaults`.
-    public static func root(defaults: UserDefaults = .standard) -> URL {
-        root(stored: defaults.string(forKey: rootKey))
-    }
-
-    /// `true` si `root` es la carpeta por defecto (misma carpeta, no solo misma cadena).
-    public static func isDefaultRoot(_ root: URL) -> Bool {
-        folderKey(root.path) == folderKey(defaultRoot.path)
-    }
-
     /// Ruta para mostrar, con la carpeta de usuario abreviada: `~/Desarrollo`.
     public static func displayPath(_ url: URL) -> String {
         (url.path as NSString).abbreviatingWithTildeInPath
     }
 
     /// Directorios de primer nivel de `root`, sin ocultos ni paquetes, ordenados sin distinguir
-    /// mayúsculas. Vacío si `root` no existe o no se puede leer.
-    public static func list(in root: URL) -> [ProjectFolder] {
+    /// mayúsculas. Vacío si `root` no existe o no se puede leer. Con `detectRepos == false` no
+    /// mira dentro de cada carpeta (todas salen como no-repo): así listar `~` no toca Escritorio,
+    /// Documentos ni Descargas, que están protegidos y harían que macOS pidiera permiso.
+    public static func list(in root: URL, detectRepos: Bool = true) -> [ProjectFolder] {
         let fm = FileManager.default
         guard let names = try? fm.contentsOfDirectory(atPath: root.path) else { return [] }
         return names.compactMap { name -> ProjectFolder? in
@@ -64,7 +56,7 @@ public enum ProjectFolders {
             guard !packageExtensions.contains(url.pathExtension.lowercased()) else { return nil }
             var isDirectory: ObjCBool = false
             guard fm.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue else { return nil }
-            let isGit = fm.fileExists(atPath: url.appendingPathComponent(".git").path)
+            let isGit = detectRepos && fm.fileExists(atPath: url.appendingPathComponent(".git").path)
             return ProjectFolder(name: name, path: url.path, isGitRepo: isGit)
         }
         .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }

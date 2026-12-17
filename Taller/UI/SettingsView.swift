@@ -54,7 +54,6 @@ private struct GeneralSettingsTab: View {
     @AppStorage(Notifier.enabledKey) private var notificationsEnabled = true
     @AppStorage(AppModel.resumeKey) private var resumeOnReopen = true
     @AppStorage(TallerApp.menuBarIconKey) private var showMenuBarIcon = true
-    @AppStorage(ProjectFolders.rootKey) private var projectsRoot = ""
 
     var body: some View {
         SettingsPane {
@@ -63,48 +62,7 @@ private struct GeneralSettingsTab: View {
                 Toggle("Retomar conversaciones al reabrir", isOn: $resumeOnReopen)
                 Toggle("Mostrar icono en la barra de menús", isOn: $showMenuBarIcon)
             }
-
-            Section {
-                let root = ProjectFolders.root(stored: projectsRoot)
-                // Sin LabeledContent: el Form lo apila en vertical cuando la ruta no cabe junto a
-                // la etiqueta. En un HStack propio la ruta ocupa lo que sobra y es lo único que se recorta.
-                HStack(spacing: 8) {
-                    Image(systemName: "folder")
-                        .foregroundStyle(.secondary)
-                    Text(ProjectFolders.displayPath(root))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .help(root.path)
-                    if !ProjectFolders.isDefaultRoot(root) {
-                        Button("Restablecer") { projectsRoot = "" }
-                            .fixedSize()
-                            .help("Volver a \(ProjectFolders.displayPath(ProjectFolders.defaultRoot))")
-                    }
-                    Button("Elegir…") { chooseProjectsRoot(from: root) }
-                        .fixedSize()
-                }
-            } header: {
-                Text("Carpeta de proyectos")
-            } footer: {
-                SettingsFootnote("Sus subcarpetas aparecen en ⌘N, debajo de los recientes.")
-            }
         }
-    }
-
-    /// Panel del Finder para elegir la carpeta de proyectos; empieza en la actual.
-    private func chooseProjectsRoot(from current: URL) {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.canCreateDirectories = true
-        panel.prompt = "Elegir"
-        panel.message = "Elige la carpeta que contiene tus proyectos"
-        panel.directoryURL = current
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        // La de por defecto se guarda vacía: así sigue al valor por defecto.
-        projectsRoot = ProjectFolders.isDefaultRoot(url) ? "" : url.path
     }
 }
 

@@ -31,9 +31,8 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 
 ## Sesiones y estado
 
-- [ ] ⌘N: salen los recientes y las subcarpetas de la carpeta de proyectos elegida en Ajustes (por defecto `~/Desarrollo`); ↵ abre la sesión; "Otra carpeta…" abre el Finder en esa carpeta.
-- [ ] Ajustes › Carpeta de proyectos: "Elegir…" cambia la carpeta y el siguiente ⌘N ya lista sus subcarpetas, sin reiniciar; "Restablecer" vuelve a `~/Desarrollo`; con una carpeta que ya no existe, ⌘N solo muestra los recientes.
-- [ ] Ajustes › Carpeta de proyectos con una ruta larga: la fila sigue en una línea, con la ruta recortada por el medio y completa en el tooltip.
+- [ ] ⌘N: salen los recientes y las subcarpetas de la carpeta actual de la barra lateral (por defecto `~/Desarrollo`); ↵ abre la sesión; "Otra carpeta…" abre el Finder en esa carpeta. Tras moverse con la ruta, el siguiente ⌘N ya lista la nueva.
+- [ ] Ajustes ya no tiene "Carpeta de proyectos".
 - [ ] ⌘N con el buscador vacío: una carpeta que no es un repo muestra una flecha a la derecha; → la despliega (sus subcarpetas salen debajo, más adentro), otra → baja a la primera hija, ← la pliega y ← sobre una hija sube a su carpeta. El resaltado no salta al desplegar. Los repos no tienen flecha y → no hace nada sobre ellos.
 - [ ] ⌘N con las carpetas de primer nivel también en recientes (abre antes una sesión en cada una): siguen saliendo bajo la carpeta de proyectos con su flecha y se despliegan; al desplegarlas, un repo que está en recientes también sale dentro. Un repo de primer nivel reciente sale solo en "Recientes". Al escribir, ninguna carpeta sale dos veces.
 - [ ] ⌘N: clic en la flecha despliega y pliega sin abrir sesión; clic en el resto de la fila abre la sesión. Una carpeta sin subcarpetas pierde la flecha y dice "sin subcarpetas".
@@ -41,13 +40,20 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 - [ ] ⌘N escribiendo: primero salen los recientes y el primer nivel como antes, y debajo, en "Más adentro", los repos de niveles interiores con su ruta relativa y su rama; se puede buscar por un trozo de la ruta (`ios tienda`). ← y → mueven el cursor del texto. Al borrar el texto vuelve el árbol tal como estaba.
 - [ ] ⌘N con una carpeta de proyectos grande (por ejemplo la de usuario): escribir no bloquea la ventana y esc cierra al momento aunque la búsqueda no haya acabado.
 - [ ] ⌘K: ← y → siguen moviendo el cursor del campo de búsqueda.
-- [ ] Barra lateral, primera vez: debajo de las sesiones sale solo el título con la ruta de la carpeta de proyectos (`~/Desarrollo`), plegado. Un clic lo despliega y lista el primer nivel; plegarlo y reabrir Taller lo recuerda.
+- [ ] Barra lateral, primera vez: debajo de las sesiones sale solo el título «Abrir proyecto», plegado. Un clic lo despliega y lista el primer nivel; plegarlo y reabrir Taller lo recuerda.
 - [ ] Proyectos en la barra lateral: un clic en una carpeta que no es un repo la despliega y otro la pliega, sin abrir sesión; una carpeta sin subcarpetas pierde la flecha. Al cuarto o quinto nivel los nombres siguen leyéndose (la sangría deja de crecer) y los largos se recortan.
 - [ ] Proyectos en la barra lateral: un clic sobre un repo sin sesión no hace nada; doble clic abre una sesión nueva ahí y la terminal recibe el teclado. El botón + (al pasar el ratón) y clic derecho › *Nueva sesión aquí* hacen lo mismo, también en una carpeta que no es un repo; un doble clic sobre el + abre una sola sesión.
 - [ ] Proyectos en la barra lateral: un repo con sesión abierta lleva un punto; un clic va a esa sesión y doble clic abre otra (`Nombre · 2`). Al cerrar la sesión el punto desaparece. Clic derecho › *Mostrar en Finder* señala la carpeta.
 - [ ] Proyectos en la barra lateral: los repos muestran la rama cuando cabe junto al nombre. Crear una carpeta fuera de Taller y volver a la app (o plegar y desplegar su carpeta) la hace aparecer.
 - [ ] Proyectos en la barra lateral con muchas filas desplegadas: la lista se desplaza junto con las sesiones, que siguen arriba; el reproductor y el pie no se mueven ni se encogen.
-- [ ] Ajustes › Carpeta de proyectos con la sección desplegada: al elegir otra carpeta cambian el título y el árbol al momento; con una carpeta que no existe dice "Sin carpetas".
+- [ ] Ruta de «Abrir proyecto»: encima del árbol sale `⌂ › Desarrollo` en una cápsula suave. El botón de carpeta de la derecha abre «Entrar en…» con las subcarpetas (repos con su rama); elegir una cambia la ruta y el árbol al momento.
+- [ ] Ruta: pinchar un trozo intermedio abre sus hermanas con ✓ en la suya; elegir la marcada sube ahí y otra lleva a esa. Debajo salen "Recientes" (lleva a ellos) y "Otra carpeta…" (Finder; elegir una se mueve ahí, sin abrir sesión). ⌂ lleva directo a `~`.
+- [ ] Ruta fuera de `~` (p. ej. `/Volumes/...` u "Otra carpeta…" › `/tmp`): empieza en `/`.
+- [ ] Ruta de más de 4 trozos: aparece `…` y su menú lleva a los ocultos; la casa y el último siguen visibles y el último se recorta si no cabe.
+- [ ] Ruta en una carpeta sin subcarpetas: el botón de entrar sale deshabilitado y el árbol dice "Esta carpeta no tiene subcarpetas".
+- [ ] Cerrar Taller, borrar la carpeta actual y reabrir: aparece la primera carpeta de más arriba que exista. Igual al volver a Taller tras borrarla con la app abierta.
+- [ ] Primera vez tras actualizar con una "Carpeta de proyectos" antigua personalizada: la ruta empieza en ella.
+- [ ] Ruta en tema claro: la cápsula, los trozos y el botón se leen bien.
 - [ ] Con la sección de proyectos plegada o desplegada, ⌘1…⌘9, ⌘K, ⌘N y arrastrar filas de sesiones funcionan como antes.
 - [ ] ⌘N sobre una carpeta que ya tiene sesión: abre otra y la barra lateral muestra `Nombre · 2`.
 - [ ] ⌘1…⌘9 cambian de sesión; el número sale solo al pasar el ratón por la fila.
