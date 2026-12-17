@@ -29,16 +29,21 @@ public enum SessionText {
         }
     }
 
-    /// Segunda línea de cada fila de la barra por proyectos: la terminal dice su carpeta; Claude
-    /// Code, lo que hace (trabajando), lo que pide (esperando) o el tema y cuánto hace que
-    /// terminó (listo); el resto, lo mismo que `activity`.
+    /// Segunda línea de cada fila de la barra por proyectos, una sola frase: "Terminal"; con
+    /// Claude Code, lo que hace y desde cuándo (trabajando), lo que pide (esperando) o el tema
+    /// ("Lista" sin él). Sin "hace N min": la fila ya dice el estado con su icono.
     public static func rowDetail(_ status: SessionStatus, kind: SessionKind, topic: String?, folder: String,
                                  waitingSince: Date?, now: Date) -> String {
-        if kind == .terminal { return "Terminal · \(folder)" }
-        let activity = activity(status, now: now, waitingSince: waitingSince, kind: kind)
-        guard case .idle(let since) = status, let topic, !topic.isEmpty else { return activity }
-        let minutes = Int(max(0, now.timeIntervalSince(since)) / 60)
-        return minutes < 1 ? topic : "\(topic) · hace \(minutes) min"
+        if kind == .terminal { return "Terminal" }
+        switch status {
+        case .idle:
+            if let topic, !topic.isEmpty { return topic }
+            return "Lista"
+        case .waiting(let message):
+            return message.isEmpty ? "Esperando tu respuesta" : message
+        default:
+            return activity(status, now: now, kind: kind)
+        }
     }
 
     /// Texto de la píldora de estado (barra superior, cabeceras de panel y ⌘K).

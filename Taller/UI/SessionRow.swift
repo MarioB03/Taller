@@ -35,12 +35,10 @@ struct SessionRow: View {
     /// Desplazamiento de la línea de inserción desde el borde de la fila: la mitad del punto (3 pt) más
     /// la mitad del hueco de 2 pt entre filas, para que quede en medio del hueco.
     private static let insertionOffset: CGFloat = 4
-    /// Lado del indicador de estado.
-    private static let indicatorSize: CGFloat = 12
+    /// Lado del icono de la sesión (logo de Claude o terminal), que también dice su estado.
+    private static let glyphSize: CGFloat = 16
     /// Margen derecho del contenido.
     private static let trailingPadding: CGFloat = 8
-    /// Lado del icono de Claude delante del título: el de las mayúsculas de 13 pt.
-    private static let claudeIconSize: CGFloat = 12
 
     private var model: AppModel { actions.model }
 
@@ -155,17 +153,12 @@ struct SessionRow: View {
 
     // MARK: Textos
 
-    /// Cada cuánto cambia la segunda línea: cada segundo trabajando (el tiempo que lleva), cada
-    /// minuto esperando o terminada ("hace N min", alineado con el minuto en que empezó) y nunca
+    /// Cada cuánto cambia la segunda línea: cada segundo trabajando (el tiempo que lleva) y nunca
     /// en el resto ni con la ventana oculta. Así no se repintan todas las filas cada segundo.
     private var detailTick: (from: Date, every: TimeInterval)? {
         guard windowIsOnScreen, !session.folderMissing, session.kind == .claude else { return nil }
-        switch session.status {
-        case .working: return (.now, 1)
-        case .waiting: return session.waitingSince.map { ($0, 60) }
-        case .idle(let since): return (since, 60)
-        case .notStarted, .claudeExited: return nil
-        }
+        if case .working = session.status { return (.now, 1) }
+        return nil
     }
 
     private var folder: String { (session.record.path as NSString).lastPathComponent }
@@ -205,9 +198,10 @@ struct SessionRow: View {
     private func content(detail: String) -> some View {
         let isWaiting = if case .waiting = session.status { true } else { false }
         return HStack(alignment: .top, spacing: 0) {
-            // El indicador ocupa la columna del avatar de la cabecera, centrado en ella; el texto
+            // El icono ocupa la columna del avatar de la cabecera, centrado en ella; el texto
             // empieza donde el nombre del proyecto.
-            StatusIndicator(status: session.status, kind: session.kind, size: Self.indicatorSize)
+            SessionGlyph(status: session.status, kind: session.kind, folderMissing: session.folderMissing,
+                         size: Self.glyphSize)
                 .frame(width: ProjectHeader.avatarSize, height: 16)
                 .padding(.leading, ProjectHeader.avatarLeading)
                 .padding(.trailing, ProjectHeader.nameLeading - ProjectHeader.avatarLeading - ProjectHeader.avatarSize)
@@ -247,18 +241,9 @@ struct SessionRow: View {
     }
 
     private var titleLine: some View {
+        // Solo el nombre, los choques y el atajo: la rama, los cambios y ↑↓ ya están en la barra
+        // de arriba.
         HStack(spacing: 6) {
-            // Con Claude Code abierto, también el lanzado a mano en una terminal: su icono delante
-            // del título. Acompaña al indicador de estado, que sigue diciendo qué hace.
-            if showsClaudeIcon {
-                Image("ClaudeIcon")
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: Self.claudeIconSize, height: Self.claudeIconSize)
-                    .help("Claude Code abierto")
-                    .accessibilityHidden(true)
-                    .transition(.scale(scale: 0.4).combined(with: .opacity))
-            }
             Text(title)
                 .font(Theme.chrome(13, isSelected ? .semibold : .regular))
                 .foregroundStyle(isSelected ? Theme.text : Theme.branchText)
@@ -266,7 +251,6 @@ struct SessionRow: View {
                 .truncationMode(.tail)
             Spacer(minLength: 0)
             clashMark
-            gitMarks
             // El atajo solo se ve al pasar el ratón: así la lista no se llena de ⌘1…⌘9.
             if let shortcut {
                 Text("⌘\(shortcut)")
@@ -276,11 +260,6 @@ struct SessionRow: View {
                     .opacity(hovering ? 1 : 0)
             }
         }
-        .motion(Theme.Motion.pop, value: showsClaudeIcon)
-    }
-
-    private var showsClaudeIcon: Bool {
-        !session.folderMissing && HostedClaude.showsClaudeIcon(kind: session.kind, status: session.status)
     }
 
     /// Otras sesiones han editado ficheros que esta también tiene (`FileClaims`).
@@ -299,26 +278,6 @@ struct SessionRow: View {
                 .foregroundStyle(Theme.attentionTitle)
                 .help(clashText)
                 .accessibilityLabel(clashText)
-        }
-    }
-
-    /// ● si hay cambios sin commitear y ↑↓ respecto a la rama remota.
-    @ViewBuilder
-    private var gitMarks: some View {
-        if let git = session.git {
-            if git.files > 0 {
-                Text("●")
-                    .font(Theme.mono(11))
-                    .foregroundStyle(Theme.attentionTitle)
-                    .help("\(git.files) \(git.files == 1 ? "fichero" : "ficheros") sin commitear")
-            }
-            let sync = SessionText.aheadBehind(ahead: git.ahead, behind: git.behind)
-            if !sync.isEmpty {
-                Text(sync)
-                    .font(Theme.mono(11))
-                    .foregroundStyle(Theme.tertiaryText)
-                    .fixedSize()
-            }
         }
     }
 
@@ -383,65 +342,62 @@ struct SessionRow: View {
     }
 }
 
-/// Indicador de estado de la fila (spec §5): anillo que gira (trabajando), punto naranja
-/// (espera), ✓ (terminado), círculo vacío (sin arrancar o Claude cerrado) o el icono de
-/// terminal (las terminales no tienen estado de Claude).
-private struct StatusIndicator: View {
+/// Icono de la fila (spec §5), que dice a la vez qué es la sesión y cómo está. Con Claude Code
+/// abierto (también uno lanzado a mano en una terminal), el logo de Claude: con el anillo que gira
+/// alrededor mientras trabaja y el punto amarillo en la esquina mientras espera tu respuesta (el
+/// amarillo solo significa eso). Sin abrir o con Claude cerrado, el logo en gris. Una terminal,
+/// su símbolo.
+private struct SessionGlyph: View {
     let status: SessionStatus
     let kind: SessionKind
+    let folderMissing: Bool
     let size: CGFloat
-
-    /// Veces que la sesión ha terminado con la fila a la vista: cada una hace botar el ✓. No
-    /// bota al abrir la app, solo al pasar a terminada.
-    @State private var finished = 0
 
     /// Qué se dibuja, sin los datos que lleva cada estado: el cambio de uno a otro es lo que se anima.
     private enum Phase: Equatable { case terminal, working, waiting, idle, off }
 
     private var phase: Phase {
         if kind == .terminal { return .terminal }
+        guard !folderMissing, HostedClaude.showsClaudeIcon(kind: kind, status: status) else { return .off }
         switch status {
         case .working: return .working
         case .waiting: return .waiting
-        case .idle: return .idle
-        case .notStarted, .claudeExited: return .off
+        default: return .idle
         }
     }
 
-    /// Un estado cede el sitio al siguiente encogiéndose mientras este crece.
-    private static let swap = AnyTransition.scale(scale: 0.4).combined(with: .opacity)
+    /// Lo que aparece o desaparece (anillo, punto) crece desde pequeño.
+    private static let pop = AnyTransition.scale(scale: 0.4).combined(with: .opacity)
 
     var body: some View {
         ZStack {
-            switch phase {
-            case .terminal:
+            if phase == .terminal {
                 Image(systemName: "terminal")
-                    .font(.system(size: size - 1))
+                    .font(.system(size: size - 3))
                     .foregroundStyle(Theme.mutedText)
-            case .working:
-                WorkingRing(size: size)
-                    .transition(Self.swap)
-            case .waiting:
-                WaitingDot(size: size * 0.6)
-                    .transition(Self.swap)
-            case .idle:
-                Image(systemName: "checkmark")
-                    .font(.system(size: size - 2, weight: .semibold))
-                    .foregroundStyle(Theme.added.opacity(0.7))
-                    .symbolEffect(.bounce, value: finished)
-                    .transition(Self.swap)
-            case .off:
-                Circle()
-                    .strokeBorder(Theme.mutedText, lineWidth: 1.2)
-                    .frame(width: size - 2, height: size - 2)
-                    .transition(Self.swap)
+            } else {
+                Image("ClaudeIcon")
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: size, height: size)
+                    .saturation(phase == .off ? 0 : 1)
+                    .opacity(phase == .off ? 0.4 : 1)
+            }
+            if phase == .working {
+                // Por fuera del logo: el anillo pinta en `size - 2`, así que deja 2 pt de aire.
+                WorkingRing(size: size + 8)
+                    .transition(Self.pop)
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if phase == .waiting {
+                WaitingDot(size: 8)
+                    .offset(x: 4, y: -4)
+                    .transition(Self.pop)
             }
         }
         .frame(width: size, height: size)
         .motion(Theme.Motion.pop, value: phase)
-        .onChange(of: phase) { _, new in
-            if new == .idle { finished += 1 }
-        }
         .accessibilityHidden(true)
     }
 }
