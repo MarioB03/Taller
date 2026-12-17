@@ -253,7 +253,7 @@ Proyectos en la barra
 Fila de sesión
 
 - [ ] Sin avatar y con sangría bajo la cabecera, alineada con el nombre del proyecto.
-- [ ] Icono a la izquierda, de 16 pt: el logo de Claude con Claude Code abierto, con el anillo giratorio del acento alrededor si trabaja (quieto con *Reducir movimiento*) y el punto amarillo que respira en la esquina si espera; sin nada más si ha terminado (no hay ✓). Sin abrir o con Claude cerrado, el logo en gris. Icono `terminal` en las terminales. Nada más arrancar Claude no sale amarillo.
+- [ ] Icono a la izquierda, de 22 pt y centrado en alto con las dos líneas: el logo de Claude, quieto, con Claude Code abierto (sin anillo que gire ni ✓), y el punto amarillo que respira en la esquina si espera (quieto con *Reducir movimiento*). Sin abrir o con Claude cerrado, el logo en gris. Icono `terminal` en las terminales. Nada más arrancar Claude no sale amarillo.
 - [ ] Línea 1: la rama (repo), el nombre propio si se renombró o la carpeta (sin git); con la misma rama dos veces sale "· 2" en la segunda. ⌘N al pasar el ratón y ⚠ si hay choques; sin ● ni ↑↓ de git (están en la barra de arriba).
 - [ ] Línea 2: la actividad del hook y el tiempo si trabaja ("Editando LoginView.swift · 0:42"), el mensaje en amarillo si espera, el tema o "Lista" si terminó (sin "hace N min") y "Terminal" en las terminales; una línea con corte.
 - [ ] Barra de contexto de 2 pt al pie y el número en mono a la derecha de la línea 2, siempre que haya dato; el color cambia con el nivel.
