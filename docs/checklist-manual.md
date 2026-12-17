@@ -59,7 +59,7 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 - [ ] `(cd sub && ls)` en una terminal: la fila no cambia. Escribir `zsh`, hacer `cd` y `exit`: la fila vuelve a la carpeta de la shell de fuera.
 - [ ] Con zoxide (`--cmd cd`) u otra función `cd`, la ruta de la barra sigue entrando en la carpeta elegida.
 - [ ] Sesión de Claude Code: tras salir de Claude y hacer `cd` en su shell, la fila no cambia. Terminal con un `claude` escrito a mano dentro: tampoco mientras Claude está abierto.
-- [ ] Icono de Claude en la barra lateral: una sesión de Claude Code lleva el logo de Claude (cuadrado terracota con el asterisco blanco) delante del título mientras Claude está abierto, y el indicador de estado sigue a su izquierda. Al salir de Claude (`/exit`) desaparece; al volver a abrirlo, vuelve. En una terminal sale al escribir `claude` a mano y se va al salir de él. Nítido en pantalla Retina y en modo claro y oscuro.
+- [ ] Icono de Claude en la barra lateral: una sesión de Claude Code lleva el logo de Claude (cuadrado terracota con el asterisco blanco) a la izquierda del título mientras Claude está abierto. Al salir de Claude (`/exit`) se pone gris; al volver a abrirlo, recupera el color. En una terminal el símbolo `terminal` pasa a ser el logo al escribir `claude` a mano y vuelve al salir de él. Nítido en pantalla Retina y en modo claro y oscuro.
 - [ ] `ssh` a otra máquina desde una terminal y `cd` allí: la fila no cambia.
 - [ ] Dos terminales en la misma carpeta (`X` y `X · 2`): al hacer `cd` en una, la otra pasa a llamarse `X`.
 - [ ] Sesión de terminal: a la derecha de la barra de arriba sale la ruta de su carpeta. «Entrar en…» y los trozos escriben `cd '<carpeta>'` + ↵ en la terminal; la ruta y la fila de la barra lateral se ponen al día. Con algo escrito a medias, se borra antes. «Otra carpeta…» abre el Finder en su carpeta y hace el `cd` a la elegida.
@@ -76,7 +76,7 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 
 ## Estado en vivo, avisos y Dock
 
-- [ ] Cuando Claude Code pide permiso o termina, la sesión pasa a "Necesitan tu atención" con "· hace N min".
+- [ ] Cuando Claude Code pide permiso o termina, la sesión pasa a "Necesitan tu atención".
 - [ ] Con Taller en segundo plano llega la notificación; un clic en ella abre esa sesión.
 - [ ] Pedir a Claude Code dos o tres subagentes en segundo plano que acaben a destiempo: con Taller en segundo plano llega un solo "Ha terminado", cuando el principal recoge el último; ninguno por cada subagente.
 - [ ] ⌘⇧A salta a la siguiente sesión que espera y da la vuelta al final.
@@ -253,9 +253,9 @@ Proyectos en la barra
 Fila de sesión
 
 - [ ] Sin avatar y con sangría bajo la cabecera, alineada con el nombre del proyecto.
-- [ ] Indicador de estado a la izquierda: anillo giratorio con el acento si trabaja (quieto con *Reducir movimiento*), punto naranja si espera, ✓ verde apagado si ha terminado, círculo vacío gris si no hay Claude, icono `terminal` en las terminales.
-- [ ] Línea 1: la rama (repo), el nombre propio si se renombró o la carpeta (sin git); con la misma rama dos veces sale "· 2" en la segunda. ⌘N y los ●/↑↓ de git a la derecha.
-- [ ] Línea 2: la actividad del hook si trabaja ("Editando LoginView.swift", "Pensando"), el mensaje en naranja si espera, el tema o último prompt y "hace 5 min" si terminó, y "Terminal" con la carpeta en las terminales; una línea con corte.
+- [ ] Icono a la izquierda, de 16 pt: el logo de Claude con Claude Code abierto, con el anillo giratorio del acento alrededor si trabaja (quieto con *Reducir movimiento*) y el punto amarillo que respira en la esquina si espera; sin nada más si ha terminado (no hay ✓). Sin abrir o con Claude cerrado, el logo en gris. Icono `terminal` en las terminales. Nada más arrancar Claude no sale amarillo.
+- [ ] Línea 1: la rama (repo), el nombre propio si se renombró o la carpeta (sin git); con la misma rama dos veces sale "· 2" en la segunda. ⌘N al pasar el ratón y ⚠ si hay choques; sin ● ni ↑↓ de git (están en la barra de arriba).
+- [ ] Línea 2: la actividad del hook y el tiempo si trabaja ("Editando LoginView.swift · 0:42"), el mensaje en amarillo si espera, el tema o "Lista" si terminó (sin "hace N min") y "Terminal" en las terminales; una línea con corte.
 - [ ] Barra de contexto de 2 pt al pie y el número en mono a la derecha de la línea 2, siempre que haya dato; el color cambia con el nivel.
 - [ ] La barra de permiso (Permitir/Denegar) sigue debajo de la fila.
 - [ ] Selección: fondo con el acento al ~18 % y nombre en semibold; la del panel derecho de la pantalla dividida al ~8 %. Sin bordes, y el acento solo en la barra lateral.
