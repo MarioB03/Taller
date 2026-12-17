@@ -244,7 +244,7 @@ final class ServicePlayer {
 
     func connect() {
         Task {
-            _ = await bridge.availability(ask: true)
+            await bridge.connect()
             refresh()
         }
     }
@@ -275,7 +275,7 @@ final class ServicePlayer {
             return
         }
         Task {
-            let availability = await bridge.availability(ask: false)
+            let availability = await bridge.availability()
             let snapshot = availability == .connected ? await bridge.snapshot() : nil
             guard current == generation else { return }
             let wasPlaying = state.isPlaying
