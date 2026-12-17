@@ -301,22 +301,35 @@ import Testing
         #expect(fcntl(server.wakeWriteFD, F_GETNOSIGPIPE) == 1)
     }
 
-    private func isClosed(_ fd: Int32) -> Bool {
-        fcntl(fd, F_GETFD) == -1 && errno == EBADF
+    /// Qué fichero hay detrás de `fd` (dispositivo e inodo); `nil` si está cerrado.
+    private func identity(_ fd: Int32) -> FileIdentity? {
+        var info = stat()
+        guard fstat(fd, &info) == 0 else { return nil }
+        return FileIdentity(device: info.st_dev, inode: info.st_ino)
+    }
+
+    private struct FileIdentity: Equatable {
+        let device: dev_t
+        let inode: ino_t
     }
 
     /// Determinista: comprueba solo los fds de cada servidor, no el recuento global del proceso
-    /// (otros tests abren y cierran fds en paralelo).
+    /// (otros tests abren y cierran fds en paralelo). Por lo mismo no basta con mirar si el número
+    /// está cerrado: en cuanto `stop()` lo libera, otro test puede recibir ese mismo número. Se
+    /// compara el fichero que hay detrás: si sigue el mismo, el servidor no lo cerró.
     @Test func pararServidoresCierraTodosSusDescriptores() throws {
         let dir = try shortTempDir()
         defer { try? FileManager.default.removeItem(atPath: dir) }
         for i in 0..<8 {
             let server = try HookServer(socketPath: dir + "/s\(i).sock")
             let fds = server.loopOwnedFDs + [server.wakeWriteFD]
-            #expect(fds.allSatisfy { !isClosed($0) })
+            let before = fds.map(identity)
+            #expect(before.allSatisfy { $0 != nil })
             server.stop()
             server.stop()  // Un segundo stop no cierra nada más.
-            #expect(fds.allSatisfy { isClosed($0) })
+            for (fd, original) in zip(fds, before) {
+                #expect(identity(fd) != original, "el fd \(fd) sigue abierto tras stop()")
+            }
         }
     }
 
