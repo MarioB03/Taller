@@ -72,6 +72,11 @@ extension AppModel {
         let busy = s.kind == .claude && s.status == .claudeExited && !s.shellExited
             && s.terminal?.shellIsInForeground == false
         if s.programInForeground != busy { s.programInForeground = busy }
+        // En una sesión de terminal, ¿se le puede escribir un `cd`? (ruta de la barra).
+        if s.recordKind == .terminal {
+            let terminalBusy = s.hostsClaude || s.shellExited || s.terminal?.shellIsInForeground != true
+            if s.terminalBusy != terminalBusy { s.terminalBusy = terminalBusy }
+        }
     }
 
     // MARK: Git

@@ -190,4 +190,48 @@ import Testing
         #expect(HostedClaude.effectiveKind(.terminal, hosting: false) == .terminal)
         #expect(HostedClaude.effectiveKind(.claude, hosting: false) == .claude)
     }
+
+    // MARK: Carpeta de la shell (OSC 7)
+
+    @Test func zshrcAvisaDeLaCarpeta() throws {
+        let files = ShellIntegration.files()
+        // Antes de cada prompt, no en `chpwd`: un `(cd sub && make)` dispara `chpwd` en el
+        // subshell sin que la shell se mueva; `precmd` solo corre en la shell que muestra el prompt
+        // (y vuelve a avisar al salir de una zsh anidada).
+        let zshrc = try #require(files[".zshrc"])
+        #expect(zshrc.contains("add-zsh-hook precmd __taller_osc7"))
+        #expect(!zshrc.contains("chpwd"))
+        #expect(try #require(files[".zshenv"]).contains("__taller_osc7") == false)
+    }
+
+    /// Lanza zsh de verdad: la ruta, con caracteres que hay que codificar, vuelve tal cual.
+    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: "/bin/zsh")))
+    func osc7DecodificaRutasRaras() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let folder = base.appendingPathComponent("a b/ñ%'x")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+
+        // La función solo avisa con una terminal delante: aquí la salida es una tubería, así que
+        // se prueba su cuerpo sin esa comprobación.
+        let script = ShellIntegration.directoryReporter
+            .filter { !$0.contains("[[ -t 1 ]]") }
+            .joined(separator: "\n")
+            + "\ncd " + ShellQuote.quote(folder.path) + "\n__taller_osc7\n"
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/zsh")
+        process.arguments = ["-f", "-c", script]
+        // Como en una terminal de verdad: con locale UTF-8, los caracteres multibyte van byte a byte.
+        process.environment = ["LANG": "en_US.UTF-8", "PATH": "/usr/bin:/bin"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        try process.run()
+        process.waitUntilExit()
+        let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+
+        let last = try #require(output.components(separatedBy: "\u{1B}]7;").last)
+        let value = try #require(last.components(separatedBy: "\u{07}").first)
+        let reported = TerminalLink.shellDirectory(reported: value, hostName: ProcessInfo.processInfo.hostName)
+        #expect(reported == .local(folder.resolvingSymlinksInPath().path))
+    }
 }

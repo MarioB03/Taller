@@ -21,6 +21,8 @@ struct PathBar: View {
     let recents: [String]
     let onGo: (URL) -> Void
     let onOther: () -> Void
+    /// La terminal tiene algo delante (barra de la terminal): se ve atenuada y no responde.
+    var isBusy = false
 
     /// Trozos visibles como mucho; el resto va en `…`.
     static let maxVisibleCrumbs = 4
@@ -43,8 +45,22 @@ struct PathBar: View {
         .padding(.horizontal, 3)
         .frame(height: 28)
         .background(Theme.quietFill.opacity(0.75), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .padding(.horizontal, 8)
-        .padding(.bottom, 4)
+        .opacity(isBusy ? 0.45 : 1)
+        .disabled(isBusy)
+        .modifier(BusyHelp(isBusy: isBusy))
+    }
+
+    /// La ayuda de «ocupada» solo cuando lo está: si no, cada trozo enseña la suya.
+    private struct BusyHelp: ViewModifier {
+        let isBusy: Bool
+
+        func body(content: Content) -> some View {
+            if isBusy {
+                content.help("La terminal está ocupada")
+            } else {
+                content
+            }
+        }
     }
 
     // MARK: Trozos
@@ -194,5 +210,50 @@ struct PathBar: View {
 
     private func go(_ path: String) {
         onGo(URL(fileURLWithPath: path, isDirectory: true))
+    }
+}
+
+/// Lo que enseñan los menús de una `PathBar` que no tiene árbol debajo (la de la terminal):
+/// subcarpetas de la carpeta con sus ramas, y las madres de los trozos. Se lee fuera del hilo
+/// principal al cambiar de carpeta; lo que llegue de una carpeta anterior se descarta.
+@Observable @MainActor
+final class PathMenus {
+    private(set) var folder: URL?
+    private(set) var subfolders: [ProjectFolder] = []
+    private(set) var siblings: [String: [ProjectFolder]] = [:]
+    private(set) var branches: [String: String] = [:]
+
+    func show(_ folder: URL) {
+        guard folder != self.folder else { return }
+        self.folder = folder
+        subfolders = []
+        siblings = [:]
+        branches = [:]
+        Task {
+            async let level = Task.detached(priority: .userInitiated) {
+                FolderTree.level(atPath: folder.path)
+            }.value
+            async let parents = Self.siblingLevels(for: folder)
+            let (listed, siblings) = await (level, parents)
+            guard folder == self.folder else { return }
+            subfolders = listed.folders
+            branches = listed.branches
+            self.siblings = siblings
+        }
+    }
+
+    /// Las madres de cada trozo de la ruta de `folder` que abre menú (todos menos el primero),
+    /// listadas fuera del hilo principal. Solo los nombres: no se mira dentro de cada carpeta
+    /// (ni `.git` ni rama), para que listar `~` no haga que macOS pida permiso para Escritorio,
+    /// Documentos o Descargas.
+    nonisolated static func siblingLevels(for folder: URL) async -> [String: [ProjectFolder]] {
+        let parents = BrowseLocation.crumbs(for: folder.path, home: NSHomeDirectory())
+            .filter { !$0.isRoot }
+            .map { ($0.path as NSString).deletingLastPathComponent }
+        return await Task.detached(priority: .utility) {
+            Dictionary(parents.map {
+                ($0, ProjectFolders.list(in: URL(fileURLWithPath: $0, isDirectory: true), detectRepos: false))
+            }) { first, _ in first }
+        }.value
     }
 }

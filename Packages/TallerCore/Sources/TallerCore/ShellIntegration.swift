@@ -80,9 +80,34 @@ public enum ShellIntegration {
             "ZDOTDIR=$__taller_zdotdir",
             "unset __taller_zdotdir",
         ]
-        if name == ".zshrc" { lines += claudeFunction }
+        if name == ".zshrc" { lines += claudeFunction + directoryReporter }
         return lines.joined(separator: "\n") + "\n"
     }
+
+    /// Avisa a Taller de la carpeta de la shell con OSC 7 (`ESC ] 7 ; file:///ruta BEL`) antes de
+    /// cada prompt, como VS Code o Ghostty: así la sesión de terminal sigue a la shell.
+    ///
+    /// - En `precmd` y no en `chpwd`: un `(cd sub && make)` dispara `chpwd` en el subshell sin
+    ///   que la shell se mueva, y al salir de una zsh anidada la madre vuelve a avisar de la suya.
+    /// - Sin nombre de máquina (`file:///…` es esta): `$HOST` se fija al arrancar zsh y macOS lo
+    ///   cambia a veces al cambiar de red; con él, el aviso pasaría a parecer de otra máquina.
+    /// - La ruta va codificada como URL byte a byte (`LC_ALL=C`), con `printf -v` (sin un
+    ///   proceso por carácter).
+    /// - Solo si la salida es una terminal: un `zsh -i` con la salida a un fichero o a una
+    ///   tubería no debe llevar el aviso mezclado.
+    static let directoryReporter = [
+        "__taller_osc7() {",
+        "  [[ -t 1 ]] || return 0",
+        "  emulate -L zsh",
+        "  local LC_ALL=C c url= hex i",
+        "  for (( i = 1; i <= ${#PWD}; i++ )); do",
+        "    c=${PWD[i]}",
+        "    if [[ $c == [A-Za-z0-9/._~-] ]]; then url+=$c; else printf -v hex '%%%02X' \"'$c\"; url+=$hex; fi",
+        "  done",
+        "  printf '\\e]7;file://%s\\a' \"$url\"",
+        "}",
+        "autoload -Uz add-zsh-hook && add-zsh-hook precmd __taller_osc7",
+    ]
 
     /// `claude` con el `--settings` de Taller delante, salvo que el usuario pase el suyo (Claude
     /// Code se quedaría solo con uno) o que ya tenga una función `claude` propia. Va delante del

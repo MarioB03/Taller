@@ -54,6 +54,17 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 - [ ] Cerrar Taller, borrar la carpeta actual y reabrir: aparece la primera carpeta de más arriba que exista. Igual al volver a Taller tras borrarla con la app abierta.
 - [ ] Primera vez tras actualizar con una "Carpeta de proyectos" antigua personalizada: la ruta empieza en ella.
 - [ ] Ruta en tema claro: la cápsula, los trozos y el botón se leen bien.
+- [ ] Sesión de terminal abierta en `~/Desarrollo`, `cd Taller`: la fila pasa al proyecto Taller y se llama Taller; `cd ..` la devuelve. Con un nombre propio, el nombre no cambia (el grupo sí).
+- [ ] Sesión de terminal tras un `cd`: cerrar y reabrir Taller la arranca en la última carpeta. Si esa carpeta se ha borrado (`cd $(mktemp -d)` y borrarla), arranca en la primera madre que exista.
+- [ ] `(cd sub && ls)` en una terminal: la fila no cambia. Escribir `zsh`, hacer `cd` y `exit`: la fila vuelve a la carpeta de la shell de fuera.
+- [ ] Con zoxide (`--cmd cd`) u otra función `cd`, la ruta de la barra sigue entrando en la carpeta elegida.
+- [ ] Sesión de Claude Code: tras salir de Claude y hacer `cd` en su shell, la fila no cambia. Terminal con un `claude` escrito a mano dentro: tampoco mientras Claude está abierto.
+- [ ] `ssh` a otra máquina desde una terminal y `cd` allí: la fila no cambia.
+- [ ] Dos terminales en la misma carpeta (`X` y `X · 2`): al hacer `cd` en una, la otra pasa a llamarse `X`.
+- [ ] Sesión de terminal: a la derecha de la barra de arriba sale la ruta de su carpeta. «Entrar en…» y los trozos escriben `cd '<carpeta>'` + ↵ en la terminal; la ruta y la fila de la barra lateral se ponen al día. Con algo escrito a medias, se borra antes. «Otra carpeta…» abre el Finder en su carpeta y hace el `cd` a la elegida.
+- [ ] Ruta de la terminal con `vim` o `sleep 30` delante: sale atenuada, dice «La terminal está ocupada» y no escribe nada; al salir de vim vuelve a responder. Las sesiones de Claude no llevan ruta.
+- [ ] Ruta de la terminal en una ventana estrecha: no tapa el nombre, la rama ni los botones de la derecha.
+- [ ] Un `zsh -i -c 'pwd' > f` en una terminal de Taller: `f` no lleva caracteres raros (el aviso de carpeta solo sale a una terminal).
 - [ ] Con la sección de proyectos plegada o desplegada, ⌘1…⌘9, ⌘K, ⌘N y arrastrar filas de sesiones funcionan como antes.
 - [ ] ⌘N sobre una carpeta que ya tiene sesión: abre otra y la barra lateral muestra `Nombre · 2`.
 - [ ] ⌘1…⌘9 cambian de sesión; el número sale solo al pasar el ratón por la fila.

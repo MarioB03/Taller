@@ -352,6 +352,32 @@ struct AppActions {
         model.sendPrompt(text, to: id)
     }
 
+    /// Ruta de la barra de una sesión de terminal: hace el `cd` en su shell.
+    func changeDirectory(to url: URL, for id: UUID) {
+        dismissOverlays()
+        model.changeDirectory(to: url, for: id)
+    }
+
+    /// «Otra carpeta…» de la ruta de la terminal: panel del Finder en su carpeta y `cd` a la
+    /// elegida. En la siguiente vuelta del bucle, con el menú ya cerrado.
+    func chooseDirectory(for id: UUID) {
+        guard let session = model.session(id) else { return }
+        let start = URL(fileURLWithPath: session.record.path, isDirectory: true)
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                let panel = NSOpenPanel()
+                panel.canChooseDirectories = true
+                panel.canChooseFiles = false
+                panel.allowsMultipleSelection = false
+                panel.prompt = "Ir"
+                panel.message = "Elige la carpeta a la que hacer cd"
+                panel.directoryURL = start
+                guard panel.runModal() == .OK, let url = panel.url else { return }
+                self.changeDirectory(to: url, for: id)
+            }
+        }
+    }
+
     /// Abre la hoja para crear un worktree del repo de la sesión; en él se abrirá una sesión de
     /// `kind`.
     func newWorktree(from id: UUID, kind: SessionKind = .claude) {

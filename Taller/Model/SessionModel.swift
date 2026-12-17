@@ -5,9 +5,10 @@ import TallerCore
 /// Estado vivo de una sesión en la interfaz. Lo persistente vive en `SessionRegistry`.
 @Observable @MainActor
 final class SessionModel: Identifiable {
-    /// Instantánea del registro al crear el modelo (id y ruta no cambian). Los campos de
-    /// Claude actualizados (`claudeSessionID`, `claudeWasRunning`) están en el registro de `AppModel`.
-    let record: SessionRecord
+    /// Instantánea del registro al crear el modelo. El id no cambia; la ruta solo en una sesión de
+    /// terminal que sigue su `cd` (`AppModel.terminalDirectoryChanged`), que la renueva. Los campos
+    /// de Claude actualizados (`claudeSessionID`, `claudeWasRunning`) están en el registro de `AppModel`.
+    var record: SessionRecord
     var status: SessionStatus = .notStarted
     /// Cuándo pasó a esperar respuesta; `nil` si no está esperando. Lo mantiene `AppModel`.
     var waitingSince: Date?
@@ -30,6 +31,9 @@ final class SessionModel: Identifiable {
     /// sesión de `.claudeExited`.
     /// Oculta la barra "Claude Code se ha cerrado". Lo mantiene `AppModel.refreshForegroundProgram`.
     var programInForeground = false
+    /// Sesión de terminal con algo delante de la shell (vim, un `npm test`…): la ruta de su barra
+    /// no hace el `cd`. Lo mantiene `AppModel.refreshForegroundProgram`.
+    var terminalBusy = false
     var git: GitInfo?
     /// Aún no se sabe su proyecto (sesión recién creada, o del arranque sin clave guardada): no
     /// sale en ninguna sección de la barra hasta que llega la clave o vence el límite de 0,5 s.
@@ -104,7 +108,8 @@ final class SessionModel: Identifiable {
     /// Llegó una petición de refresco mientras había otro en curso: se repite al terminar.
     @ObservationIgnored var gitRefreshPending = false
 
-    nonisolated var id: UUID { record.id }
+    /// El del registro, aparte: `record` puede renovarse y no se lee fuera del actor principal.
+    nonisolated let id: UUID
     /// Claude Code o terminal tal como se creó; no cambia en la vida de la sesión. Para lo que es
     /// del registro (argumentos, retomar conversaciones, `claudeWasRunning`).
     var recordKind: SessionKind { record.kind }
@@ -121,6 +126,7 @@ final class SessionModel: Identifiable {
 
     init(record: SessionRecord, launchMode: LaunchMode) {
         self.record = record
+        self.id = record.id
         self.launchMode = launchMode
         self.displayName = (record.path as NSString).lastPathComponent
     }

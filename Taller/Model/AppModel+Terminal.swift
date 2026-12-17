@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import TallerCore
 
 /// Shell auxiliar (⌘J), prompts rápidos y tamaño de letra de las terminales.
@@ -37,6 +37,45 @@ extension AppModel {
         guard let s = session(id) else { return }
         let value = focused && s.auxVisible
         if s.auxFocused != value { s.auxFocused = value }
+    }
+
+    // MARK: Carpeta de la terminal
+
+    /// La shell de la sesión avisa de otra carpeta (tras un `cd`). Una sesión de terminal sin
+    /// Claude dentro la sigue: se guarda como su carpeta (al reabrir arranca ahí), cambia el
+    /// nombre y `refreshGit` recalcula su proyecto, que la recoloca en la barra. Las de Claude
+    /// Code se quedan donde se abrieron.
+    func terminalDirectoryChanged(_ reported: TerminalLink.ShellDirectory, for id: UUID) {
+        guard let s = session(id), s.recordKind == .terminal, !s.hostsClaude,
+              let record = registry.records.first(where: { $0.id == id }),
+              let path = TerminalDirectory.followedPath(current: record.path, reported: reported) else { return }
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue else { return }
+        registry.update(id: id) { $0.path = path }
+        if let updated = registry.records.first(where: { $0.id == id }) { s.record = updated }
+        s.terminal?.setSessionDirectory(path)
+        refreshNames()
+        // El registro no se observa: sin esto la fila podría seguir con el nombre anterior si la
+        // clave de proyecto no cambia (subcarpeta del mismo repo).
+        registryRevision &+= 1
+        save()
+        // Que esta comprobación de git busque también el proyecto de Xcode de la carpeta nueva
+        // (si no, «Abrir en Xcode» abriría el de la anterior hasta la siguiente búsqueda).
+        s.gitChecks = 0
+        refreshGit(id)
+    }
+
+    /// Ruta de la barra de la terminal: escribe el `cd` a `url` y pulsa ↵, borrando antes lo que
+    /// hubiera a medio escribir. Solo si la shell está sola en primer plano en ese momento; si no,
+    /// pita y no escribe nada. La carpeta de la sesión se actualiza sola con el aviso de la shell.
+    func changeDirectory(to url: URL, for id: UUID) {
+        guard let s = session(id), s.recordKind == .terminal, !s.hostsClaude, !s.shellExited,
+              let terminal = s.terminal, terminal.shellIsInForeground == true else {
+            NSSound.beep()
+            return
+        }
+        terminal.send(text: TerminalDirectory.cdKeystrokes(to: url.path))
+        setAuxFocused(false, id: id)
     }
 
     // MARK: Prompts rápidos
