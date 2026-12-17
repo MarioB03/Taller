@@ -80,9 +80,29 @@ public enum ShellIntegration {
             "ZDOTDIR=$__taller_zdotdir",
             "unset __taller_zdotdir",
         ]
-        if name == ".zshrc" { lines += claudeFunction }
+        if name == ".zshrc" { lines += claudeFunction + directoryReporter }
         return lines.joined(separator: "\n") + "\n"
     }
+
+    /// Avisa a Taller de la carpeta de la shell con OSC 7 (`ESC ] 7 ; file://máquina/ruta BEL`)
+    /// al arrancar y tras cada `cd`, como VS Code o Ghostty: así la sesión de terminal sigue a la
+    /// shell. La ruta va codificada como URL, carácter a carácter (bytes, con `LC_ALL=C`). Solo
+    /// si la salida es una terminal: un `zsh -i` con la salida a un fichero o a una tubería no
+    /// debe llevar el aviso mezclado.
+    static let directoryReporter = [
+        "__taller_osc7() {",
+        "  [[ -t 1 ]] || return 0",
+        "  emulate -L zsh",
+        "  local LC_ALL=C c url= i",
+        "  for (( i = 1; i <= ${#PWD}; i++ )); do",
+        "    c=${PWD[i]}",
+        "    if [[ $c == [A-Za-z0-9/._~-] ]]; then url+=$c; else url+=$(printf '%%%02X' \"'$c\"); fi",
+        "  done",
+        "  printf '\\e]7;file://%s%s\\a' \"${HOST}\" \"$url\"",
+        "}",
+        "autoload -Uz add-zsh-hook && add-zsh-hook chpwd __taller_osc7",
+        "__taller_osc7",
+    ]
 
     /// `claude` con el `--settings` de Taller delante, salvo que el usuario pase el suyo (Claude
     /// Code se quedaría solo con uno) o que ya tenga una función `claude` propia. Va delante del

@@ -190,4 +190,41 @@ import Testing
         #expect(HostedClaude.effectiveKind(.terminal, hosting: false) == .terminal)
         #expect(HostedClaude.effectiveKind(.claude, hosting: false) == .claude)
     }
+
+    // MARK: Carpeta de la shell (OSC 7)
+
+    @Test func zshrcAvisaDeLaCarpeta() throws {
+        let files = ShellIntegration.files()
+        #expect(try #require(files[".zshrc"]).contains("add-zsh-hook chpwd __taller_osc7"))
+        #expect(try #require(files[".zshenv"]).contains("__taller_osc7") == false)
+    }
+
+    /// Lanza zsh de verdad: la ruta, con caracteres que hay que codificar, vuelve tal cual.
+    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: "/bin/zsh")))
+    func osc7DecodificaRutasRaras() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let folder = base.appendingPathComponent("a b/ñ%'x")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+
+        // La función solo avisa con una terminal delante: aquí la salida es una tubería, así que
+        // se prueba su cuerpo sin esa comprobación.
+        let script = ShellIntegration.directoryReporter
+            .filter { !$0.contains("[[ -t 1 ]]") }
+            .joined(separator: "\n")
+            + "\ncd " + ShellQuote.quote(folder.path) + "\n"
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/zsh")
+        process.arguments = ["-f", "-c", script]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        try process.run()
+        process.waitUntilExit()
+        let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+
+        let last = try #require(output.components(separatedBy: "\u{1B}]7;").last)
+        let value = try #require(last.components(separatedBy: "\u{07}").first)
+        let reported = TerminalLink.shellDirectory(reported: value, hostName: ProcessInfo.processInfo.hostName)
+        #expect(reported == .local(folder.resolvingSymlinksInPath().path))
+    }
 }
