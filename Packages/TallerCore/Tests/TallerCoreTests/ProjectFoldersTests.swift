@@ -24,6 +24,19 @@ struct ProjectFoldersTests {
         #expect(list[0].path == root.appendingPathComponent("A").path)
     }
 
+    /// Para los menús de la ruta: no se mira dentro de cada carpeta (Escritorio, Documentos…
+    /// están protegidos y mirar su `.git` hace que macOS pida permiso).
+    @Test func listaSinMirarDentroNoDetectaRepos() throws {
+        let root = try makeDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        for d in ["A", "b/.git", ".oculta"] {
+            try FileManager.default.createDirectory(at: root.appendingPathComponent(d), withIntermediateDirectories: true)
+        }
+        let list = ProjectFolders.list(in: root, detectRepos: false)
+        #expect(list.map(\.name) == ["A", "b"])
+        #expect(list.map(\.isGitRepo) == [false, false])
+    }
+
     @Test func ramaDesdeGitHEADSinLanzarGit() throws {
         let root = try makeDir()
         defer { try? FileManager.default.removeItem(at: root) }

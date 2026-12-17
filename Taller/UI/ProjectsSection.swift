@@ -57,7 +57,9 @@ final class ProjectsTreeModel {
         loadSiblings()
     }
 
-    /// Lista la madre de cada trozo de la ruta que abre menú (todos menos el primero).
+    /// Lista la madre de cada trozo de la ruta que abre menú (todos menos el primero). Solo los
+    /// nombres: no se mira dentro de cada carpeta (ni `.git` ni rama), para que listar `~` no
+    /// haga que macOS pida permiso para Escritorio, Documentos o Descargas.
     private func loadSiblings() {
         guard let root else { return }
         let parents = BrowseLocation.crumbs(for: root.path, home: NSHomeDirectory())
@@ -66,13 +68,10 @@ final class ProjectsTreeModel {
         let generation = generation
         Task {
             let levels = await Task.detached(priority: .utility) {
-                parents.map { ($0, FolderTree.level(atPath: $0)) }
+                parents.map { ($0, ProjectFolders.list(in: URL(fileURLWithPath: $0, isDirectory: true), detectRepos: false)) }
             }.value
             guard generation == self.generation else { return }
-            for (path, level) in levels {
-                siblings[path] = level.folders
-                for folder in level.folders { branches[folder.path] = level.branches[folder.path] }
-            }
+            for (path, folders) in levels { siblings[path] = folders }
         }
     }
 

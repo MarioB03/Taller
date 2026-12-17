@@ -44,8 +44,10 @@ public enum ProjectFolders {
     }
 
     /// Directorios de primer nivel de `root`, sin ocultos ni paquetes, ordenados sin distinguir
-    /// mayúsculas. Vacío si `root` no existe o no se puede leer.
-    public static func list(in root: URL) -> [ProjectFolder] {
+    /// mayúsculas. Vacío si `root` no existe o no se puede leer. Con `detectRepos == false` no
+    /// mira dentro de cada carpeta (todas salen como no-repo): así listar `~` no toca Escritorio,
+    /// Documentos ni Descargas, que están protegidos y harían que macOS pidiera permiso.
+    public static func list(in root: URL, detectRepos: Bool = true) -> [ProjectFolder] {
         let fm = FileManager.default
         guard let names = try? fm.contentsOfDirectory(atPath: root.path) else { return [] }
         return names.compactMap { name -> ProjectFolder? in
@@ -54,7 +56,7 @@ public enum ProjectFolders {
             guard !packageExtensions.contains(url.pathExtension.lowercased()) else { return nil }
             var isDirectory: ObjCBool = false
             guard fm.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue else { return nil }
-            let isGit = fm.fileExists(atPath: url.appendingPathComponent(".git").path)
+            let isGit = detectRepos && fm.fileExists(atPath: url.appendingPathComponent(".git").path)
             return ProjectFolder(name: name, path: url.path, isGitRepo: isGit)
         }
         .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }

@@ -76,21 +76,23 @@ struct PathBar: View {
             .help(crumb.name == "~" ? "Ir a la carpeta de usuario" : "Ir a la raíz del disco")
             .accessibilityLabel(crumb.name == "~" ? "Ir a la carpeta de usuario" : "Ir a la raíz del disco")
         case .crumb(let crumb):
+            // Como en `ProjectHeader`: la etiqueta del `Menu` solo lleva el texto; el estilo va
+            // fuera, porque `.borderlessButton` se salta los modificadores de dentro.
+            // Todos los trozos se pueden recortar; el último es el que más aguanta.
             Menu {
                 siblingItems(for: crumb)
             } label: {
-                crumbLabel {
-                    Text(crumb.name)
-                        .font(Theme.chrome(12).weight(isLast ? .semibold : .regular))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                .foregroundStyle(isLast ? Theme.text : Theme.secondaryText)
+                Text(crumb.name)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
-            .fixedSize(horizontal: isLast ? false : true, vertical: true)
-            .layoutPriority(isLast ? 1 : 0)
+            .font(Theme.chrome(12).weight(isLast ? .semibold : .regular))
+            .foregroundStyle(isLast ? Theme.text : Theme.secondaryText)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .modifier(CrumbChrome())
+            .frame(minWidth: 24)
+            .layoutPriority(isLast ? 2 : 1)
             .help(crumb.path)
             .accessibilityLabel("Ir a \(crumb.name)")
         case .ellipsis(let hidden):
@@ -99,23 +101,32 @@ struct PathBar: View {
                     Button(crumb.name) { go(crumb.path) }
                 }
             } label: {
-                crumbLabel { Text("…").font(Theme.chrome(12)) }
-                    .foregroundStyle(Theme.secondaryText)
+                Text("…")
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
+            .font(Theme.chrome(12))
+            .foregroundStyle(Theme.secondaryText)
             .fixedSize()
+            .modifier(CrumbChrome())
             .help("Carpetas intermedias")
             .accessibilityLabel("Carpetas intermedias")
         }
     }
 
     private func crumbLabel<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        content()
-            .padding(.horizontal, 6)
-            .frame(height: 22)
-            .contentShape(Rectangle())
-            .hoverHighlight(cornerRadius: 6)
+        content().modifier(CrumbChrome())
+    }
+
+    /// Hueco y resalte al pasar el ratón de cada trozo y del botón de entrar.
+    private struct CrumbChrome: ViewModifier {
+        func body(content: Content) -> some View {
+            content
+                .padding(.horizontal, 6)
+                .frame(height: 22)
+                .contentShape(Rectangle())
+                .hoverHighlight(cornerRadius: 6)
+        }
     }
 
     /// Menú de un trozo: las carpetas de su madre, la suya marcada; luego recientes y Finder.
@@ -159,22 +170,15 @@ struct PathBar: View {
                 }
             }
         } label: {
-            HStack(spacing: 3) {
-                Image(systemName: "folder")
-                    .font(.system(size: 12))
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 7, weight: .bold))
-                    .foregroundStyle(Theme.tertiaryText)
-            }
-            .foregroundStyle(Theme.iconText)
-            .padding(.horizontal, 6)
-            .frame(height: 22)
-            .contentShape(Rectangle())
-            .hoverHighlight(cornerRadius: 6)
+            Image(systemName: "folder")
         }
         .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
+        // El ▾ nativo hace de flecha: dice que abre un menú.
+        .menuIndicator(.visible)
+        .font(.system(size: 12))
+        .foregroundStyle(Theme.iconText)
         .fixedSize()
+        .modifier(CrumbChrome())
         .disabled(subfolders.isEmpty)
         .help(subfolders.isEmpty ? "Esta carpeta no tiene subcarpetas" : "Entrar en una subcarpeta")
         .accessibilityLabel("Entrar en una subcarpeta de \(folder.lastPathComponent)")
