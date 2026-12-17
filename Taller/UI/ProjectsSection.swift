@@ -119,11 +119,11 @@ struct ProjectsSection: View {
     let actions: AppActions
 
     @AppStorage(SidebarProjects.expandedKey) private var isOpen = false
-    @AppStorage(ProjectFolders.rootKey) private var storedRoot = ""
+    @AppStorage(BrowseLocation.key) private var storedFolder = ""
     @State private var tree = ProjectsTreeModel()
     @State private var headerHovering = false
 
-    private var root: URL { ProjectFolders.root(stored: storedRoot) }
+    private var root: URL { BrowseLocation.current() }
 
     /// Qué hay que cargar: cambia al abrir o plegar la sección y al elegir otra raíz en Ajustes.
     private struct LoadTrigger: Equatable {

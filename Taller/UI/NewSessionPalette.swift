@@ -2,11 +2,11 @@ import AppKit
 import SwiftUI
 import TallerCore
 
-/// Buscador de ⌘N: recientes y carpetas de la raíz elegida en Ajustes. ↵ abre una sesión nueva en la carpeta
+/// Buscador de ⌘N: recientes y carpetas de la carpeta actual (la de la ruta de la barra lateral). ↵ abre una sesión nueva en la carpeta
 /// (aunque ya tenga otra), ⌘↵ abre la hoja de worktree si la carpeta es un repo con sesión
 /// abierta, esc cierra. La última fila abre el panel del Finder.
 ///
-/// Sin texto, las carpetas de la raíz son un árbol: → despliega la que no es un repo y ← la
+/// Sin texto, las carpetas de la carpeta actual son un árbol: → despliega la que no es un repo y ← la
 /// pliega (`FolderTree`); cada nivel se lista al abrirlo. Con texto, además del primer nivel
 /// salen los repositorios que haya más adentro (`FolderTree.repositories`), que se buscan una
 /// vez, al empezar a escribir.
@@ -22,20 +22,20 @@ struct NewSessionPalette: View {
     @State var loaded = false
     @State var recents: [ProjectFolder] = []
     @State var folders: [ProjectFolder] = []
-    /// Título de la sección de `folders`: la raíz de Ajustes tal como estaba al abrir.
+    /// Título de la sección de `folders`: la carpeta actual tal como estaba al abrir.
     @State var rootTitle = ""
     @State var branches: [String: String] = [:]
     /// Sesiones abiertas por carpeta (`ProjectFolders.folderKey`).
     @State var openCounts: [String: Int] = [:]
     /// `ProjectFolders.folderKey` de cada carpeta (ruta → clave), calculada al cargar.
     @State var keys: [String: String] = [:]
-    /// Raíz de Ajustes tal como estaba al abrir.
+    /// Carpeta actual tal como estaba al abrir.
     @State var root: URL?
     /// Carpetas desplegadas (por ruta) y las hijas ya listadas de cada una. No se guardan al cerrar.
     @State var expanded: Set<String> = []
     @State var children: [String: [ProjectFolder]] = [:]
     @State var loadingChildren: Set<String> = []
-    /// Repositorios por debajo de la raíz; `nil` hasta que se buscan, al escribir por primera vez.
+    /// Repositorios por debajo de la carpeta actual; `nil` hasta que se buscan, al escribir por primera vez.
     @State var found: [FoundRepo]?
     @State var wantsScan = false
     /// Texto normalizado (nombre, ruta relativa y rama) de cada repositorio de `found`, por

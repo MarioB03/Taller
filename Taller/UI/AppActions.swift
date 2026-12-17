@@ -167,7 +167,7 @@ struct AppActions {
         panel.allowsMultipleSelection = false
         panel.prompt = "Abrir"
         panel.message = "Elige la carpeta del repositorio"
-        panel.directoryURL = ProjectFolders.root()
+        panel.directoryURL = BrowseLocation.current()
         guard panel.runModal() == .OK, let url = panel.url else { return }
         showWindowIfHidden()
         model.openFolder(url, kind: kind)

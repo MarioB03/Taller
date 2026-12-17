@@ -7,11 +7,11 @@ extension NewSessionPalette {
     // MARK: Carga
 
     /// Todo lo que toca disco, una vez y fuera del hilo principal: recientes que existan,
-    /// carpetas de la raíz de Ajustes (sin los repos que ya salen en recientes), ramas leyendo `.git/HEAD` y
+    /// carpetas de la carpeta actual (sin los repos que ya salen en recientes), ramas leyendo `.git/HEAD` y
     /// cuántas sesiones hay abiertas por carpeta.
     func load() async {
-        // Se lee en cada apertura: un cambio en Ajustes vale sin reiniciar.
-        let root = ProjectFolders.root()
+        // Se lee en cada apertura: sigue a la carpeta actual de la barra lateral.
+        let root = BrowseLocation.current()
         self.root = root
         rootTitle = "En " + ProjectFolders.displayPath(root)
         let recentPaths = model.recentPaths
@@ -58,7 +58,7 @@ extension NewSessionPalette {
     /// `FolderTree.repositories`; se cancela al cerrar el buscador.
     func scan() async {
         guard wantsScan, found == nil else { return }
-        let root = root ?? ProjectFolders.root()
+        let root = root ?? BrowseLocation.current()
         struct Scanned: Sendable {
             var repos: [FoundRepo], branches: [String: String], keys: [String: String]
         }
