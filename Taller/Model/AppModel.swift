@@ -751,7 +751,7 @@ final class AppModel {
             self?.setStatus(s, s.status.keypress(now: Date(), dismissesPermission: dismisses))
             // Claude Code cerrado: la tecla puede abrir (o cerrar) un programa a mano. El grupo en
             // primer plano cambia un instante después del Enter.
-            if s.status == .claudeExited {
+            if s.status == .claudeExited || s.recordKind == .terminal {
                 Task { [weak self, weak s] in
                     try? await Task.sleep(for: .milliseconds(400))
                     guard let self, let s else { return }

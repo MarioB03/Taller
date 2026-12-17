@@ -59,6 +59,9 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 - [ ] Sesión de Claude Code: tras salir de Claude y hacer `cd` en su shell, la fila no cambia. Terminal con un `claude` escrito a mano dentro: tampoco mientras Claude está abierto.
 - [ ] `ssh` a otra máquina desde una terminal y `cd` allí: la fila no cambia.
 - [ ] Dos terminales en la misma carpeta (`X` y `X · 2`): al hacer `cd` en una, la otra pasa a llamarse `X`.
+- [ ] Sesión de terminal: a la derecha de la barra de arriba sale la ruta de su carpeta. «Entrar en…» y los trozos escriben `cd '<carpeta>'` + ↵ en la terminal; la ruta y la fila de la barra lateral se ponen al día. Con algo escrito a medias, se borra antes. «Otra carpeta…» abre el Finder en su carpeta y hace el `cd` a la elegida.
+- [ ] Ruta de la terminal con `vim` o `sleep 30` delante: sale atenuada, dice «La terminal está ocupada» y no escribe nada; al salir de vim vuelve a responder. Las sesiones de Claude no llevan ruta.
+- [ ] Ruta de la terminal en una ventana estrecha: no tapa el nombre, la rama ni los botones de la derecha.
 - [ ] Un `zsh -i -c 'pwd' > f` en una terminal de Taller: `f` no lleva caracteres raros (el aviso de carpeta solo sale a una terminal).
 - [ ] Con la sección de proyectos plegada o desplegada, ⌘1…⌘9, ⌘K, ⌘N y arrastrar filas de sesiones funcionan como antes.
 - [ ] ⌘N sobre una carpeta que ya tiene sesión: abre otra y la barra lateral muestra `Nombre · 2`.

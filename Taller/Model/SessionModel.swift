@@ -31,6 +31,9 @@ final class SessionModel: Identifiable {
     /// sesión de `.claudeExited`.
     /// Oculta la barra "Claude Code se ha cerrado". Lo mantiene `AppModel.refreshForegroundProgram`.
     var programInForeground = false
+    /// Sesión de terminal con algo delante de la shell (vim, un `npm test`…): la ruta de su barra
+    /// no hace el `cd`. Lo mantiene `AppModel.refreshForegroundProgram`.
+    var terminalBusy = false
     var git: GitInfo?
     /// Aún no se sabe su proyecto (sesión recién creada, o del arranque sin clave guardada): no
     /// sale en ninguna sección de la barra hasta que llega la clave o vence el límite de 0,5 s.

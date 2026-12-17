@@ -28,7 +28,8 @@ struct RootView: View {
                 SessionToolbar(session: focused, isSplit: model.isSplit,
                                sessionCount: model.sessions.count,
                                colorIndex: model.colorIndex(for: focused.id),
-                               sidebarCollapsed: window.sidebarCollapsed, actions: actions)
+                               sidebarCollapsed: window.sidebarCollapsed, actions: actions,
+                               recentPaths: model.recentPaths)
             } else {
                 // Sin sesión, el botón de la barra lateral sigue ahí para poder volver a abrirla.
                 HStack(spacing: 0) {

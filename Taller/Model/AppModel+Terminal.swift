@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import TallerCore
 
 /// Shell auxiliar (⌘J), prompts rápidos y tamaño de letra de las terminales.
@@ -57,6 +57,19 @@ extension AppModel {
         refreshNames()
         save()
         refreshGit(id)
+    }
+
+    /// Ruta de la barra de la terminal: escribe el `cd` a `url` y pulsa ↵, borrando antes lo que
+    /// hubiera a medio escribir. Solo si la shell está sola en primer plano en ese momento; si no,
+    /// pita y no escribe nada. La carpeta de la sesión se actualiza sola con el aviso de la shell.
+    func changeDirectory(to url: URL, for id: UUID) {
+        guard let s = session(id), s.recordKind == .terminal, !s.hostsClaude, !s.shellExited,
+              let terminal = s.terminal, terminal.shellIsInForeground == true else {
+            NSSound.beep()
+            return
+        }
+        terminal.send(text: TerminalDirectory.cdKeystrokes(to: url.path))
+        setAuxFocused(false, id: id)
     }
 
     // MARK: Prompts rápidos

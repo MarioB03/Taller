@@ -15,6 +15,15 @@ struct SessionToolbar: View {
     /// Sesión en la que hay un `/clear` pendiente de confirmar (el diálogo la recuerda aunque
     /// entretanto cambie la sesión con foco).
     @State private var clearTarget: ClearTarget?
+    /// Menús de la ruta de una sesión de terminal (sus subcarpetas y las madres de los trozos).
+    @State private var pathMenus = PathMenus()
+    /// Recientes de ⌘N, para los menús de la ruta.
+    var recentPaths: [String] = []
+
+    /// La ruta que hace el `cd` solo va en las sesiones de terminal sin Claude dentro.
+    private var showsPathBar: Bool {
+        session.recordKind == .terminal && !session.hostsClaude && !session.folderMissing
+    }
 
     private struct ClearTarget: Identifiable {
         let id: UUID
@@ -56,6 +65,23 @@ struct SessionToolbar: View {
             .layoutPriority(1)
 
             Spacer(minLength: 0)
+
+            if showsPathBar {
+                PathBar(
+                    folder: URL(fileURLWithPath: session.record.path, isDirectory: true),
+                    subfolders: pathMenus.subfolders,
+                    siblings: pathMenus.siblings,
+                    branches: pathMenus.branches,
+                    recents: recentPaths,
+                    onGo: { actions.changeDirectory(to: $0, for: session.id) },
+                    onOther: { actions.chooseDirectory(for: session.id) },
+                    isBusy: session.terminalBusy
+                )
+                .frame(minWidth: 140, maxWidth: 320)
+                .task(id: session.record.path) {
+                    pathMenus.show(URL(fileURLWithPath: session.record.path, isDirectory: true))
+                }
+            }
 
             HStack(spacing: 2) {
                 // Siempre habilitado; con una sola sesión la ayuda lo explica y no hace nada.
